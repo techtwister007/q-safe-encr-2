@@ -1,0 +1,18 @@
+blinker==1.9.0
+cffi==1.17.1
+click==8.1.8
+colorama==0.4.6
+cryptography==41.0.7
+Flask==3.1.0
+Flask-Cors==5.0.0
+itsdangerous==2.2.0
+Jinja2==3.1.5
+liboqs-python @ git+https://github.com/open-quantum-safe/liboqs-python.git@7a1c2f6241e7c72cfa72903ab4d70bbbf07bd7ed
+MarkupSafe==3.0.2
+nose2==0.15.1
+pycparser==2.22
+pyOpenSSL==23.3.0
+python-dotenv==1.0.0
+six==1.17.0
+typing_extensions==4.8.0
+Werkzeug==3.1.3

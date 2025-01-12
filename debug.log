@@ -1,0 +1,114 @@
+2025-01-10 03:52:44,302 - __main__ - INFO - Starting server on port 8442
+2025-01-10 03:52:44,328 - werkzeug - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:8442
+ * Running on http://192.168.109.61:8442
+2025-01-10 03:52:44,329 - werkzeug - INFO - [33mPress CTRL+C to quit[0m
+2025-01-10 03:52:52,708 - __main__ - INFO - Generating new key pair
+2025-01-10 03:52:52,828 - __main__ - INFO - Keys generated successfully
+2025-01-10 03:52:52,837 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:52:52] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 03:52:58,776 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:52:58] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:52:59,085 - __main__ - INFO - Encrypting message
+2025-01-10 03:52:59,085 - __main__ - INFO - Starting message encryption
+2025-01-10 03:52:59,090 - __main__ - ERROR - Encryption failed: '_CipherContext' object has no attribute 'algorithm'
+2025-01-10 03:52:59,090 - __main__ - ERROR - Error in encrypt route: '_CipherContext' object has no attribute 'algorithm'
+2025-01-10 03:52:59,098 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:52:59] "[35m[1mPOST /api/encrypt HTTP/1.1[0m" 500 -
+2025-01-10 03:56:17,277 - __main__ - INFO - Starting server on port 8442
+2025-01-10 03:56:17,298 - werkzeug - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:8442
+ * Running on http://192.168.109.61:8442
+2025-01-10 03:56:17,299 - werkzeug - INFO - [33mPress CTRL+C to quit[0m
+2025-01-10 03:56:34,348 - __main__ - INFO - Generating new key pair
+2025-01-10 03:56:34,348 - __main__ - INFO - Keys generated successfully
+2025-01-10 03:56:34,348 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:56:34] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 03:56:39,571 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:56:39] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:56:39,882 - __main__ - INFO - Encrypting message
+2025-01-10 03:56:39,882 - __main__ - INFO - Starting message encryption
+2025-01-10 03:56:39,964 - __main__ - INFO - Message encrypted successfully
+2025-01-10 03:56:39,964 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:56:39] "POST /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:56:46,011 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:56:46] "OPTIONS /api/decrypt HTTP/1.1" 200 -
+2025-01-10 03:56:46,332 - __main__ - INFO - Decrypting message
+2025-01-10 03:56:46,332 - __main__ - INFO - Starting message decryption
+2025-01-10 03:56:46,332 - __main__ - ERROR - Decryption failed: 
+2025-01-10 03:56:46,332 - __main__ - ERROR - Error in decrypt route: 
+2025-01-10 03:56:46,332 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:56:46] "[35m[1mPOST /api/decrypt HTTP/1.1[0m" 500 -
+2025-01-10 03:58:13,944 - __main__ - INFO - Generating new key pair
+2025-01-10 03:58:13,944 - __main__ - INFO - Keys generated successfully
+2025-01-10 03:58:13,946 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:13] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 03:58:15,643 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:15] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:58:15,963 - __main__ - INFO - Encrypting message
+2025-01-10 03:58:15,963 - __main__ - INFO - Starting message encryption
+2025-01-10 03:58:15,963 - __main__ - INFO - Message encrypted successfully
+2025-01-10 03:58:15,963 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:15] "POST /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:58:17,669 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:17] "OPTIONS /api/decrypt HTTP/1.1" 200 -
+2025-01-10 03:58:17,978 - __main__ - INFO - Decrypting message
+2025-01-10 03:58:17,978 - __main__ - INFO - Starting message decryption
+2025-01-10 03:58:17,978 - __main__ - ERROR - Decryption failed: 
+2025-01-10 03:58:17,978 - __main__ - ERROR - Error in decrypt route: 
+2025-01-10 03:58:17,978 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:17] "[35m[1mPOST /api/decrypt HTTP/1.1[0m" 500 -
+2025-01-10 03:58:39,464 - __main__ - INFO - Starting server on port 8442
+2025-01-10 03:58:39,479 - werkzeug - INFO - [31m[1mWARNING: This is a development server. Do not use it in a production deployment. Use a production WSGI server instead.[0m
+ * Running on all addresses (0.0.0.0)
+ * Running on http://127.0.0.1:8442
+ * Running on http://192.168.109.61:8442
+2025-01-10 03:58:39,479 - werkzeug - INFO - [33mPress CTRL+C to quit[0m
+2025-01-10 03:58:49,425 - __main__ - INFO - Generating new key pair
+2025-01-10 03:58:49,425 - __main__ - INFO - Keys generated successfully
+2025-01-10 03:58:49,426 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:49] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 03:58:50,788 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:50] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:58:51,110 - __main__ - INFO - Encrypting message
+2025-01-10 03:58:51,110 - __main__ - INFO - Starting message encryption
+2025-01-10 03:58:51,191 - __main__ - INFO - Message encrypted successfully
+2025-01-10 03:58:51,191 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:51] "POST /api/encrypt HTTP/1.1" 200 -
+2025-01-10 03:58:52,935 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:52] "OPTIONS /api/decrypt HTTP/1.1" 200 -
+2025-01-10 03:58:53,243 - __main__ - INFO - Decrypting message
+2025-01-10 03:58:53,243 - __main__ - INFO - Encrypted data: {'ciphertext': 'Z0FBQUFBQm5nRTJqNlg3M3lQUVhwd0x0NzBsSHNGSWxiZmpMUU00RkdxRC1VNXlWdDFNcXEzMWxxWlYtclh4ZmtKQVRRVUhtZW9VU0NxeFh2emxhM0NOUkxXMmFMZzFNTUE9PQ==', 'encrypted_message': 'Z0FBQUFBQm5nRTJqNlg3M3lQUVhwd0x0NzBsSHNGSWxiZmpMUU00RkdxRC1VNXlWdDFNcXEzMWxxWlYtclh4ZmtKQVRRVUhtZW9VU0NxeFh2emxhM0NOUkxXMmFMZzFNTUE9PQ=='}
+2025-01-10 03:58:53,243 - __main__ - INFO - Starting message decryption
+2025-01-10 03:58:53,243 - __main__ - INFO - Message decrypted successfully
+2025-01-10 03:58:53,243 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 03:58:53] "POST /api/decrypt HTTP/1.1" 200 -
+2025-01-10 04:10:21,999 - __main__ - INFO - Generating new key pair
+2025-01-10 04:10:22,000 - __main__ - INFO - Keys generated successfully
+2025-01-10 04:10:22,001 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:10:22] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 04:10:31,236 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:10:31] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 04:10:31,548 - __main__ - INFO - Encrypting message
+2025-01-10 04:10:31,548 - __main__ - INFO - Starting message encryption
+2025-01-10 04:10:31,552 - __main__ - INFO - Message encrypted successfully
+2025-01-10 04:10:31,555 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:10:31] "POST /api/encrypt HTTP/1.1" 200 -
+2025-01-10 04:10:34,962 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:10:34] "OPTIONS /api/decrypt HTTP/1.1" 200 -
+2025-01-10 04:10:35,281 - __main__ - INFO - Decrypting message
+2025-01-10 04:10:35,282 - __main__ - INFO - Encrypted data: {'ciphertext': 'Z0FBQUFBQm5nRkJmSUhLeDFRWXlWQkVhTVpRSy1xeGwxdDQtOXNBR25DYUtGWTlsTWN6NVpOLVFDdHpIQS04eEtEbnUwTWRua2RPWGdCbFNDU1FaNVE1cVNzbTB1cGRCckE9PQ==', 'encrypted_message': 'Z0FBQUFBQm5nRkJmSUhLeDFRWXlWQkVhTVpRSy1xeGwxdDQtOXNBR25DYUtGWTlsTWN6NVpOLVFDdHpIQS04eEtEbnUwTWRua2RPWGdCbFNDU1FaNVE1cVNzbTB1cGRCckE9PQ=='}
+2025-01-10 04:10:35,284 - __main__ - INFO - Starting message decryption
+2025-01-10 04:10:35,285 - __main__ - INFO - Message decrypted successfully
+2025-01-10 04:10:35,285 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:10:35] "POST /api/decrypt HTTP/1.1" 200 -
+2025-01-10 04:11:08,265 - __main__ - INFO - Generating new key pair
+2025-01-10 04:11:08,265 - __main__ - INFO - Keys generated successfully
+2025-01-10 04:11:08,268 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:11:08] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 04:11:14,566 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:11:14] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 04:11:14,830 - __main__ - INFO - Encrypting message
+2025-01-10 04:11:14,830 - __main__ - INFO - Starting message encryption
+2025-01-10 04:11:14,832 - __main__ - INFO - Message encrypted successfully
+2025-01-10 04:11:14,836 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:11:14] "POST /api/encrypt HTTP/1.1" 200 -
+2025-01-10 04:11:15,958 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:11:15] "OPTIONS /api/decrypt HTTP/1.1" 200 -
+2025-01-10 04:11:16,278 - __main__ - INFO - Decrypting message
+2025-01-10 04:11:16,279 - __main__ - INFO - Encrypted data: {'ciphertext': 'Z0FBQUFBQm5nRkNLUkZKQXcyRkdiTlVnNVpDYXBXRDlENHlYeTRVSjlyYUEyQWJrNzhycjZ1YmstaTd6aWVDaDdkcEF6ejdybTg1c0ZjR3RvZXNjRDFxZzU1cG1kaGc4dXc9PQ==', 'encrypted_message': 'Z0FBQUFBQm5nRkNLUkZKQXcyRkdiTlVnNVpDYXBXRDlENHlYeTRVSjlyYUEyQWJrNzhycjZ1YmstaTd6aWVDaDdkcEF6ejdybTg1c0ZjR3RvZXNjRDFxZzU1cG1kaGc4dXc9PQ=='}
+2025-01-10 04:11:16,280 - __main__ - INFO - Starting message decryption
+2025-01-10 04:11:16,285 - __main__ - INFO - Message decrypted successfully
+2025-01-10 04:11:16,286 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:11:16] "POST /api/decrypt HTTP/1.1" 200 -
+2025-01-10 04:24:02,210 - __main__ - INFO - Generating new key pair
+2025-01-10 04:24:02,211 - __main__ - INFO - Keys generated successfully
+2025-01-10 04:24:02,215 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:24:02] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 04:24:24,923 - __main__ - INFO - Generating new key pair
+2025-01-10 04:24:24,923 - __main__ - INFO - Keys generated successfully
+2025-01-10 04:24:24,932 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:24:24] "GET /api/generate-keys HTTP/1.1" 200 -
+2025-01-10 04:24:35,328 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:24:35] "OPTIONS /api/encrypt HTTP/1.1" 200 -
+2025-01-10 04:24:35,579 - __main__ - INFO - Encrypting message
+2025-01-10 04:24:35,579 - __main__ - INFO - Starting message encryption
+2025-01-10 04:24:35,579 - __main__ - INFO - Message encrypted successfully
+2025-01-10 04:24:35,579 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:24:35] "POST /api/encrypt HTTP/1.1" 200 -
+2025-01-10 04:24:38,806 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:24:38] "OPTIONS /api/decrypt HTTP/1.1" 200 -
+2025-01-10 04:24:39,127 - __main__ - INFO - Decrypting message
+2025-01-10 04:24:39,130 - __main__ - INFO - Encrypted data: {'ciphertext': 'Z0FBQUFBQm5nRk9yWHM3LTlfTzZoWFUtRTc4MU10Z2kxVFFpOUVIc2hMaVFjNTZaV0w3QnlBNnl5RS0tZlVvMjBNbEEzelVUY0F5UnAzMm8zMTZJWll2c0dWaEl2WGRFREE9PQ==', 'encrypted_message': 'Z0FBQUFBQm5nRk9yWHM3LTlfTzZoWFUtRTc4MU10Z2kxVFFpOUVIc2hMaVFjNTZaV0w3QnlBNnl5RS0tZlVvMjBNbEEzelVUY0F5UnAzMm8zMTZJWll2c0dWaEl2WGRFREE9PQ=='}
+2025-01-10 04:24:39,132 - __main__ - INFO - Starting message decryption
+2025-01-10 04:24:39,132 - __main__ - INFO - Message decrypted successfully
+2025-01-10 04:24:39,137 - werkzeug - INFO - 127.0.0.1 - - [10/Jan/2025 04:24:39] "POST /api/decrypt HTTP/1.1" 200 -

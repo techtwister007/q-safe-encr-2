@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quantum Crypt</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Theme Variables */
+        :root {
+            /* Light Theme */
+            --bg-primary-light: #ffffff;
+            --bg-secondary-light: #f3f4f6;
+            --text-primary-light: #1f2937;
+            --text-secondary-light: #4b5563;
+            --accent-light: #3b82f6;
+            --success-light: #10b981;
+            --error-light: #ef4444;
+            --card-bg-light: #ffffff;
+            --border-light: #e5e7eb;
+
+            /* Dark Theme */
+            --bg-primary-dark: #0f172a;
+            --bg-secondary-dark: #1e293b;
+            --text-primary-dark: #f1f5f9;
+            --text-secondary-dark: #94a3b8;
+            --accent-dark: #60a5fa;
+            --success-dark: #34d399;
+            --error-dark: #f87171;
+            --card-bg-dark: #1e293b;
+            --border-dark: #334155;
+
+            /* Common */
+            --cubic: cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        /* Theme Classes */
+        :root[data-theme="light"] {
+            --bg-primary: var(--bg-primary-light);
+            --bg-secondary: var(--bg-secondary-light);
+            --text-primary: var(--text-primary-light);
+            --text-secondary: var(--text-secondary-light);
+            --accent: var(--accent-light);
+            --success: var(--success-light);
+            --error: var(--error-light);
+            --card-bg: var(--card-bg-light);
+            --border: var(--border-light);
+        }
+
+        :root[data-theme="dark"] {
+            --bg-primary: var(--bg-primary-dark);
+            --bg-secondary: var(--bg-secondary-dark);
+            --text-primary: var(--text-primary-dark);
+            --text-secondary: var(--text-secondary-dark);
+            --accent: var(--accent-dark);
+            --success: var(--success-dark);
+            --error: var(--error-dark);
+            --card-bg: var(--card-bg-dark);
+            --border: var(--border-dark);
+        }
+
+        /* Animations */
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+
+        @keyframes glowPulse {
+            0% { box-shadow: 0 0 5px var(--accent); }
+            50% { box-shadow: 0 0 20px var(--accent); }
+            100% { box-shadow: 0 0 5px var(--accent); }
+        }
+
+        @keyframes slideIn {
+            from { transform: translateX(-100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+
+        /* Base Styles */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            transition: all 0.3s var(--cubic);
+        }
+
+        body {
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            font-family: 'Inter', -apple-system, sans-serif;
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+
+        /* Layout */
+        .app-container {
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            min-height: 100vh;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            background: var(--bg-secondary);
+            padding: 2rem;
+            border-right: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .logo-section {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .logo-icon {
+            font-size: 2rem;
+            color: var(--accent);
+            animation: float 3s ease-in-out infinite;
+        }
+
+        .logo-text {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--text-primary);
+        }
+
+        /* Theme Toggle */
+        .theme-toggle {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            padding: 1rem;
+            background: var(--card-bg);
+            border-radius: 1rem;
+            cursor: pointer;
+            border: 1px solid var(--border);
+        }
+
+        .theme-toggle:hover {
+            transform: translateY(-2px);
+        }
+
+        /* Main Content */
+        .main-content {
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        /* Process Steps */
+        .process-steps {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2rem;
+        }
+
+        .step-card {
+            background: var(--card-bg);
+            border-radius: 1rem;
+            padding: 2rem;
+            border: 1px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .step-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 4px;
+            background: var(--accent);
+            transform: scaleX(0);
+            transform-origin: left;
+            transition: transform 0.3s var(--cubic);
+        }
+
+        .step-card.active::before {
+            transform: scaleX(1);
+        }
+
+        .step-number {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            font-size: 3rem;
+            font-weight: 700;
+            color: var(--text-secondary);
+            opacity: 0.1;
+        }
+
+        /* Controls */
+        .control-button {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            border-radius: 0.5rem;
+            cursor: pointer;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .control-button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .control-button:not(:disabled):hover {
+            transform: translateY(-2px);
+        }
+
+        .control-button::after {
+            content: '';
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(45deg, transparent, rgba(255,255,255,0.2), transparent);
+            top: 0;
+            left: -100%;
+            transition: 0.5s;
+        }
+
+        .control-button:not(:disabled):hover::after {
+            left: 100%;
+        }
+
+        /* Input/Output Areas */
+        .message-input {
+            width: 100%;
+            padding: 1rem;
+            border: 1px solid var(--border);
+            border-radius: 0.5rem;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            resize: vertical;
+            min-height: 120px;
+            font-family: inherit;
+        }
+
+        .message-input:focus {
+            outline: none;
+            border-color: var(--accent);
+            box-shadow: 0 0 0 2px var(--accent-light);
+        }
+
+        .output-display {
+            background: var(--bg-secondary);
+            padding: 1.5rem;
+            border-radius: 0.5rem;
+            display: none;
+            animation: slideIn 0.3s var(--cubic);
+        }
+
+        .output-display.visible {
+            display: block;
+        }
+
+        /* Status Messages */
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            font-weight: 500;
+            padding: 0.5rem 1rem;
+            border-radius: 0.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .status.success {
+            background: var(--success);
+            color: white;
+        }
+
+        .status.error {
+            background: var(--error);
+            color: white;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            .app-container {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                display: none;
+            }
+
+            .process-steps {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Animations for Process Steps */
+        .step-card {
+            animation: fadeIn 0.5s var(--cubic);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .step-card.processing {
+            animation: glowPulse 2s infinite;
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="logo-section">
+                <i class="fas fa-shield-alt logo-icon"></i>
+                <span class="logo-text">QuantumCrypt</span>
+            </div>
+            
+            <div class="theme-toggle" id="themeToggle">
+                <i class="fas fa-moon"></i>
+                <span>Toggle Theme</span>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div class="process-steps">
+                <!-- Key Generation -->
+                <div class="step-card" id="keyGenCard">
+                    <span class="step-number">01</span>
+                    <h2>Key Generation</h2>
+                    <button id="generateKeys" class="control-button">
+                        <i class="fas fa-key"></i>
+                        Generate Keys
+                    </button>
+                    <div id="keyOutput" class="output-display"></div>
+                </div>
+
+                <!-- Encryption -->
+                <div class="step-card" id="encryptCard">
+                    <span class="step-number">02</span>
+                    <h2>Encryption</h2>
+                    <textarea id="messageInput" class="message-input" 
+                        placeholder="Enter your message to encrypt..."></textarea>
+                    <button id="encryptButton" class="control-button" disabled>
+                        <i class="fas fa-lock"></i>
+                        Encrypt
+                    </button>
+                    <div id="encryptOutput" class="output-display"></div>
+                </div>
+
+                <!-- Decryption -->
+                <div class="step-card" id="decryptCard">
+                    <span class="step-number">03</span>
+                    <h2>Decryption</h2>
+                    <button id="decryptButton" class="control-button" disabled>
+                        <i class="fas fa-unlock"></i>
+                        Decrypt
+                    </button>
+                    <div id="decryptOutput" class="output-display"></div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        // Theme Management
+        const root = document.documentElement;
+        const themeToggle = document.getElementById('themeToggle');
+        
+        function setTheme(isDark) {
+            root.setAttribute('data-theme', isDark ? 'dark' : 'light');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        }
+
+        // Initialize theme
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        setTheme(savedTheme === 'dark');
+
+        themeToggle.addEventListener('click', () => {
+            const isDark = root.getAttribute('data-theme') === 'light';
+            setTheme(isDark);
+        });
+
+        // API and State Management
+        const API_BASE = 'http://localhost:8442/api';
+        
+        let state = {
+            publicKey: null,
+            privateKey: null,
+            encryptedData: null,
+            loading: false
+        };
+
+        // UI Elements
+        const elements = {
+            generateKeys: document.getElementById('generateKeys'),
+            keyOutput: document.getElementById('keyOutput'),
+            messageInput: document.getElementById('messageInput'),
+            encryptButton: document.getElementById('encryptButton'),
+            encryptOutput: document.getElementById('encryptOutput'),
+            decryptButton: document.getElementById('decryptButton'),
+            decryptOutput: document.getElementById('decryptOutput'),
+            keyGenCard: document.getElementById('keyGenCard'),
+            encryptCard: document.getElementById('encryptCard'),
+            decryptCard: document.getElementById('decryptCard')
+        };
+
+        // Helper Functions
+        function setLoading(isLoading) {
+            state.loading = isLoading;
+            document.querySelectorAll('.control-button').forEach(button => {
+                button.disabled = isLoading;
+                const icon = button.querySelector('i');
+                if (icon) icon.classList.toggle('fa-spin', isLoading);
+            });
+
+            if (!isLoading) {
+                if (!state.publicKey || !elements.messageInput.value) {
+                    elements.encryptButton.disabled = true;
+                }
+                if (!state.encryptedData) {
+                    elements.decryptButton.disabled = true;
+                }
+            }
+        }
+
+        function showOutput(element, isSuccess, message, details = '') {
+            element.style.display = 'block';
+            element.innerHTML = `
+                <div class="status ${isSuccess ? 'success' : 'error'}">
+                    <i class="fas ${isSuccess ? 'fa-check-circle' : 'fa-exclamation-circle'}"></i>
+                    ${message}
+                </div>
+                ${details ? `<div class="output-details">${details}</div>` : ''}
+            `;
+        }
+
+        // Event Listeners
+        elements.generateKeys.addEventListener('click', async () => {
+            setLoading(true);
+            elements.keyGenCard.classList.add('processing');
+
+            try {
+                const response = await fetch(`${API_BASE}/generate-keys`);
+                if (!response.ok) throw new Error('Failed to generate keys');
+
+                const keys = await response.json();
+                if (keys.error) throw new Error(keys.error);
+
+                state.publicKey = keys.public_key;
+                state.privateKey = keys.private_key;
+
+                elements.keyGenCard.classList.remove('processing');
+                elements.keyGenCard.classList.add('active');
+                
+                showOutput(elements.keyOutput, true, 'Keys Generated Successfully', `
+                    <div class="key-data">
+                        <p><strong>Public Key:</strong> <span class="monospace">${keys.public_key.slice(0, 32)}...</span></p>
+                        <p><strong>Private Key:</strong> [Secured]</p>
+                    </div>
+                `);
+
+                if (elements.messageInput.value) {
+                    elements.encryptButton.disabled = false;
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                showOutput(elements.keyOutput, false, `Error: ${error.message}`);
+            } finally {
+                setLoading(false);
+                elements.keyGenCard.classList.remove('processing');
+            }
+        });
+
+        elements.encryptButton.addEventListener('click', async () => {
+            const message = elements.messageInput.value;
+            if (!message || !state.publicKey) return;
+
+            setLoading(true);
+            elements.encryptCard.classList.add('processing');
+            elements.encryptOutput.style.display = 'block';
+
+            try {
+                const response = await fetch(`${API_BASE}/encrypt`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        message,
+                        public_key: state.publicKey
+                    })
+                });
+
+                if (!response.ok) throw new Error('Encryption failed');
+
+                const result = await response.json();
+                if (result.error) throw new Error(result.error);
+
+                state.encryptedData = result;
+                elements.encryptCard.classList.remove('processing');
+                elements.encryptCard.classList.add('active');
+
+                showOutput(elements.encryptOutput, true, 'Message Encrypted', `
+                    <div class="encrypted-data">
+                        <p><strong>Ciphertext:</strong></p>
+                        <div class="code-block">${result.ciphertext.slice(0, 64)}...</div>
+                    </div>
+                `);
+
+                elements.decryptButton.disabled = false;
+                
+            } catch (error) {
+                console.error('Error:', error);
+                showOutput(elements.encryptOutput, false, `Encryption Error: ${error.message}`);
+                elements.decryptButton.disabled = true;
+            } finally {
+                setLoading(false);
+                elements.encryptCard.classList.remove('processing');
+            }
+        });
+
+        elements.decryptButton.addEventListener('click', async () => {
+            if (!state.privateKey || !state.encryptedData) return;
+
+            setLoading(true);
+            elements.decryptCard.classList.add('processing');
+            elements.decryptOutput.style.display = 'block';
+
+            try {
+                const response = await fetch(`${API_BASE}/decrypt`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        encrypted_data: state.encryptedData,
+                        private_key: state.privateKey
+                    })
+                });
+
+                if (!response.ok) throw new Error('Decryption failed');
+
+                const result = await response.json();
+                if (result.error) throw new Error(result.error);
+
+                elements.decryptCard.classList.remove('processing');
+                elements.decryptCard.classList.add('active');
+
+                showOutput(elements.decryptOutput, true, 'Message Decrypted', `
+                    <div class="decrypted-data">
+                        <p><strong>Original Message:</strong></p>
+                        <div class="message-block">${result.decrypted_message}</div>
+                    </div>
+                `);
+            } catch (error) {
+                console.error('Error:', error);
+                showOutput(elements.decryptOutput, false, `Decryption Error: ${error.message}`);
+            } finally {
+                setLoading(false);
+                elements.decryptCard.classList.remove('processing');
+            }
+        });
+
+        elements.messageInput.addEventListener('input', (e) => {
+            elements.encryptButton.disabled = !e.target.value || !state.publicKey;
+        });
+
+        // Add some CSS dynamically for code blocks and messages
+        const style = document.createElement('style');
+        style.textContent = `
+            .code-block, .message-block {
+                background: var(--bg-secondary);
+                padding: 1rem;
+                border-radius: 0.5rem;
+                font-family: monospace;
+                margin-top: 0.5rem;
+                word-break: break-all;
+                border: 1px solid var(--border);
+            }
+
+            .monospace {
+                font-family: monospace;
+            }
+
+            .key-data, .encrypted-data, .decrypted-data {
+                margin-top: 1rem;
+            }
+
+            .key-data p, .encrypted-data p, .decrypted-data p {
+                margin-bottom: 0.5rem;
+            }
+
+            .message-block {
+                white-space: pre-wrap;
+            }
+        `;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
