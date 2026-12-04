@@ -22,3 +22,6 @@ export * from './services/billing.ts';
 export * from './services/bookings.ts';
 export * from './services/operations.ts';
 export * from './demo.ts';
+export * from './services/metrics.ts';
+export * from './services/growth.ts';
+export * from './services/automations.ts';
