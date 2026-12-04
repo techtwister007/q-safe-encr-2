@@ -11,7 +11,9 @@ VectorScale runs local businesses (salons first) for its clients: billing, custo
 - Money is in **paise** (₹1 = 100 paise). Times are ISO 8601; business-local dates are YYYY-MM-DD (Asia/Kolkata).
 - Risky actions (bulk price changes, bulk changes across businesses, campaigns, refunds, balance corrections) do **not** happen immediately when you call them. They return HTTP 202 with an approval request; a human owner or agency admin decides. You cannot approve. Tell the human what is waiting.
 - Never invent customer phone numbers. Customers are found by name or the first/last digits of their phone.
+- Customers log in with a WhatsApp code (\`login_otp\`, a transactional message type delivered by the WhatsApp system; it ignores quiet hours and promo caps and is hidden from staff and agents). Online bookings follow the flags \`booking.min_notice_minutes\`, \`booking.max_days_ahead\`, \`booking.slot_minutes\`, \`booking.online_auto_confirm\`, \`booking.cancel_hours_before\`; \`payments.online\` is off (customers pay at the salon).
 - Messages are never sent directly. They are queued in the outbox; consent (opt-in/out), quiet hours and daily caps are enforced automatically.
+- WhatsApp provider keys are never passed to tools: a number stores the NAME of the environment variable holding its key (\`api_key_ref\`).
 - Everything you change is in the audit log with your key's name.
 
 ## Common jobs
@@ -20,5 +22,17 @@ VectorScale runs local businesses (salons first) for its clients: billing, custo
 - **Website**: \`get_site\` → \`update_site_draft\` (overrides on the shared template; set a value to null to go back to the template) → \`publish_site\`. \`rollback_site\` restores an earlier version.
 - **Monthly report**: \`generate_report\` {month: YYYY-MM} → read it → \`send_report\` with a short note for the owner.
 - **Win-back campaign**: \`preview_segment\` {key: 'inactive', params: {days: 60}} → \`create_campaign\` → \`submit_campaign\` (owner approval).
+- **Customer app look**: \`list_ui_templates\` → \`set_site_template\` (draft) → \`update_site_draft\` with \`overrides.theme.colors\` (set a colour to null to go back to the template) → \`check_site_palette\` (WCAG contrast; publishing unreadable colours is refused) → \`publish_site\`. Loading screen: upload a Lottie \`.json\` with \`upload_media\` (≤500 KB, no expressions or outside images), then set \`content.splash.lottie_media_id\`. Many salons: \`bulk_preview\` with change kind \`site_template\` {template_key, palette, publish}.
 - **Health check**: \`agency_health\` lists every client with alerts (no bills, closing not done, stuck messages, complaints, pending approvals).
+
+## WhatsApp engine
+Playbooks are served as MCP prompts (\`daily_ops\`, \`onboard_salon\`, \`onboarding_gaps\`, \`change_client_settings\`, \`push_template_update\`, \`update_bot\`, \`monthly_review\`, \`plan_campaign_calendar\`, \`health_fix\`, \`offboard_salon\`). Start each day with \`ops_queue\`.
+- **Settings**: every layered feature is a flag (\`whatsapp.*\`, \`journeys.*\`, \`stylists.*\`, \`referral.*\`); AI booking mode \`whatsapp.ai_booking_mode\` is auto / propose / off. Mode A/B is \`messaging.whatsapp_mode\` (shared / own); an agent switching it needs approval.
+- **New salon**: \`wa_get_intake\` → \`wa_save_intake\` (section by section, then \`apply: true\`) → \`onboarding_gaps\` for what is still missing.
+- **Bot**: \`wa_list_ai_reviews\` → \`wa_save_faq\` or \`wa_validate_flow\` → \`wa_update_flow_draft\` → test with \`wa_simulate_inbound\` → \`wa_publish_flow\` (approval for agents). AI-proposed bookings: \`wa_list_proposals\` / \`wa_decide_proposal\`.
+- **Templates**: \`wa_lint_template\` → \`wa_save_template_version\` → \`wa_bulk_submit_templates\` (dry run first) → \`wa_template_status\`.
+- **Inbox and leads**: \`wa_list_conversations\` (filters needs_reply, unassigned, leads, complaints), \`wa_inbox_stats\`; leads move new → contacted → qualified → booked → visited / lost.
+- **Campaigns**: \`wa_campaign_estimate\` before \`create_campaign\`; a hold-out group (10%) is kept out to measure uplift; \`submit_campaign\` needs owner approval.
+- **Health**: \`wa_agency_overview\`, \`wa_number_health\`, \`wa_list_queue\` (dead letters) → \`wa_retry_message\`, \`wa_engine_health\`.
+- **Switching provider** (ChatSync → Meta direct or another): \`wa_register_number\` (status pending) → \`wa_submit_templates_for_number\` → \`wa_activate_number\` once templates are approved.
 `;

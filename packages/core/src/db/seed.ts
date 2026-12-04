@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
-  migrate, withTx, SYSTEM, bootstrapPlatform, createAgency, createBusiness, addBusinessMember, createUser, q, setupDemoSalon, createCustomer, createOrder,
+  wa, migrate, withTx, SYSTEM, bootstrapPlatform, createAgency, createBusiness, addBusinessMember, createUser, q, setupDemoSalon, createCustomer, createOrder,
   createBooking, createLead, addReputationSnapshot, createSmartLink, publishSite, updateSiteDraft, submitClosing, createApiKey, actorForUser, closePools,
   zonedTime, localDate, addDays, requestBooking, previewBill, expectedForDay, generateMonthlyReport, setSiteTemplate, upsertStaff,
 } from '../index.ts';
@@ -143,6 +143,15 @@ await withTx(SYSTEM, (ctx) => generateMonthlyReport(ctx, salon.id, addDays(today
 // pretend the WhatsApp system delivered everything that was due before today
 await withTx(SYSTEM, (ctx) => q(ctx, `UPDATE message_requests SET status = 'delivered', dispatched_at = send_after, status_at = send_after WHERE status = 'pending' AND send_after < $1`, [zonedTime(today, '00:00')]));
 
+// WhatsApp engine on the fake provider: shared Mode A number, the premium salon's own Mode B number, approved
+// template library, a few FAQs. Open Simulator in the staff app to chat with the bot.
+await withTx(SYSTEM, async (ctx) => {
+  await wa.setupFakeWhatsApp(ctx);
+  await q(ctx, `UPDATE businesses SET profile = profile || '{"salon_types":["unisex","hair_colour"],"audience":"all"}'::jsonb WHERE id = $1`, [salon.id]);
+  for (const f of [{ question: 'Is there parking?', keywords: ['parking', 'park'], answer: 'Yes, free parking in the building basement.' }, { question: 'Do you take cards?', keywords: ['card payment', 'pay by card', 'credit card'], answer: 'Yes: cash, UPI and all cards.' }])
+    await wa.saveFaq(ctx, salon.id, f);
+});
+
 const agencyActor = await withTx(SYSTEM, (ctx) => actorForUser(ctx, out.admin.id));
 const agentKey = await withTx(agencyActor, (ctx) => createApiKey(ctx, { agency_id: out.agency.id, name: 'Claude Code', kind: 'agent', permissions: ['write'] }));
 const waKey = await withTx(agencyActor, (ctx) => createApiKey(ctx, { agency_id: out.agency.id, name: 'WhatsApp system', kind: 'whatsapp' }));
@@ -161,4 +170,5 @@ Demo ready.
     AI agent (MCP):    ${agentKey.token}
     WhatsApp system:   ${waKey.token}
   MCP: VS_API_URL=http://localhost:3000 VS_API_KEY=<agent key> npm run mcp
+  WhatsApp simulator: staff app → Simulator (fake WhatsApp; AI receptionist uses the fake LLM unless XAI_API_KEY and XAI_MODEL are set)
 `);
