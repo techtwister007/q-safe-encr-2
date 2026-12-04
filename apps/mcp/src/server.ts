@@ -1,9 +1,10 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
-import { CallToolRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { CallToolRequestSchema, GetPromptRequestSchema, ListPromptsRequestSchema, ListResourcesRequestSchema, ListToolsRequestSchema, ReadResourceRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { routes } from '../../server/src/registry.ts';
 import '../../server/src/routes.ts';
 import { AGENT_GUIDE } from './guide.ts';
+import { PLAYBOOKS, playbookText } from './playbooks.ts';
 
 export type Fetcher = (url: string, init: RequestInit) => Promise<Response>;
 export interface McpOptions { apiUrl: string; apiKey: string; fetcher?: Fetcher }
@@ -61,9 +62,11 @@ export async function callTool(opts: McpOptions, name: string, args: Record<stri
 }
 
 export function createMcpServer(opts: McpOptions) {
-  const server = new Server({ name: 'vectorscale', version: '1.0.0' }, { capabilities: { tools: {}, resources: {} }, instructions: AGENT_GUIDE });
+  const server = new Server({ name: 'vectorscale', version: '1.0.0' }, { capabilities: { tools: {}, resources: {}, prompts: {} }, instructions: AGENT_GUIDE });
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: listTools() as any }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => callTool(opts, req.params.name, (req.params.arguments ?? {}) as any) as any);
+  server.setRequestHandler(ListPromptsRequestSchema, async () => ({ prompts: listPrompts() }));
+  server.setRequestHandler(GetPromptRequestSchema, async (req) => getPrompt(req.params.name, (req.params.arguments ?? {}) as Record<string, string>));
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({
     resources: [
       { uri: 'vectorscale://guide', name: 'How to work with VectorScale OS', mimeType: 'text/markdown' },
@@ -79,4 +82,14 @@ export function createMcpServer(opts: McpOptions) {
     throw new Error('Unknown resource');
   });
   return server;
+}
+
+/** Playbooks as MCP prompts (spec §20.2). */
+export function listPrompts() {
+  return PLAYBOOKS.map((p) => ({ name: p.name, description: p.description, arguments: p.args }));
+}
+export function getPrompt(name: string, args: Record<string, string>) {
+  const p = PLAYBOOKS.find((x) => x.name === name);
+  if (!p) throw new Error(`Unknown prompt ${name}`);
+  return { description: p.description, messages: [{ role: 'user' as const, content: { type: 'text' as const, text: playbookText(p, args) } }] };
 }

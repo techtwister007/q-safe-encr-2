@@ -234,3 +234,10 @@ route({ method: 'GET', path: `${A}/wa/overview`, tag: 'whatsapp-metrics', summar
   query: z.object({ days: z.coerce.number().int().min(1).max(365).optional() }), handler: ({ ctx, params, query }) => wa.agencyWhatsApp(ctx, params.aid, query.days) });
 route({ method: 'POST', path: `${B}/wa/owner-assistant`, tag: 'whatsapp-metrics', summary: 'Ask the owner assistant a question (same answers the owner gets on WhatsApp; actions become approvals)', mcp: 'wa_owner_assistant',
   body: z.object({ text: z.string().min(2).max(300) }), handler: async ({ ctx, bid, body }) => { core.requirePerm(ctx, bid, 'dashboard.read'); return { answer: await wa.ownerAnswer(ctx, bid, body.text) }; } });
+
+// ───────── Operations: intake form, onboarding gaps, operations queue (spec §20, §28) ─────────
+route({ method: 'GET', path: `${B}/intake`, tag: 'operations-queue', summary: 'Salon intake form (docs/SALON_ONBOARDING.md A–I): fields, answers so far, ★ items still missing', mcp: 'wa_get_intake', handler: ({ ctx, bid }) => wa.getIntake(ctx, bid) });
+route({ method: 'PUT', path: `${B}/intake`, tag: 'operations-queue', summary: 'Save intake answers (merged); apply=true also writes them into the salon\'s profile, switches and FAQ (a mode switch by an agent needs approval)', mcp: 'wa_save_intake',
+  body: z.object({ answers: z.record(z.string(), z.any()), apply: z.boolean().optional() }), handler: ({ ctx, bid, body }) => wa.saveIntake(ctx, bid, body.answers, { apply: body.apply }) });
+route({ method: 'GET', path: `${A}/onboarding-gaps`, tag: 'operations-queue', summary: 'What each client still needs before go-live: checklist steps and ★ intake items', mcp: 'onboarding_gaps', handler: ({ ctx, params }) => wa.onboardingGaps(ctx, params.aid) });
+route({ method: 'GET', path: `${A}/ops-queue`, tag: 'operations-queue', summary: 'Operations queue: one prioritised to-do list across all clients, each item with the tools that fix it', mcp: 'ops_queue', handler: ({ ctx, params }) => wa.opsQueue(ctx, params.aid) });

@@ -21,12 +21,12 @@ let handler: Handler | null = null;
 /** The chatbot / AI / Mode A service replies register here (keeps this module free of bot code). */
 export function setInboundHandler(h: Handler | null) { handler = h; }
 
-export async function ingestEvents(ctx: Ctx, numberId: string, events: InboundEvent[], source: 'webhook' | 'poller' | 'simulator') {
+export async function ingestEvents(ctx: Ctx, numberId: string, events: InboundEvent[], source: 'webhook' | 'poller' | 'simulator', businessId: string | null = null) {
   let accepted = 0;
   for (const e of events) {
     const phone = e.type === 'message' ? e.from : e.type === 'echo' ? e.to : null;
-    const r = await q(ctx, `INSERT INTO wa.inbound_log (number_id, event_id, kind, phone, event, source, received_at) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (number_id, event_id) DO NOTHING RETURNING id`,
-      [numberId, e.event_id, e.type, phone, JSON.stringify(e), source, ctx.now]);
+    const r = await q(ctx, `INSERT INTO wa.inbound_log (number_id, event_id, kind, phone, event, source, received_at, business_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (number_id, event_id) DO NOTHING RETURNING id`,
+      [numberId, e.event_id, e.type, phone, JSON.stringify(e), source, ctx.now, businessId]);
     if (r.length) accepted++;
   }
   return { accepted, duplicates: events.length - accepted };

@@ -56,6 +56,11 @@ export async function agencyHealth(ctx: Ctx, agencyId: string, f: { tag?: string
 }
 
 // ───────── Onboarding checklist ─────────
+type OnboardingCheck = (ctx: Ctx, businessId: string) => Promise<{ key: string; label: string; done: boolean; required?: boolean }[]>;
+const extraOnboarding: OnboardingCheck[] = [];
+/** Add checklist items (or auto-complete existing ones) from another module. */
+export function registerOnboardingSteps(fn: OnboardingCheck) { extraOnboarding.push(fn); }
+
 const STEPS = [
   { key: 'profile', label: 'Profile: address, phone, hours, review link', auto: true },
   { key: 'menu', label: 'Services & prices added', auto: true },
@@ -91,7 +96,15 @@ export async function onboardingChecklist(ctx: Ctx, businessId: string, opts: { 
     profile: !!(p.address && p.phone && p.google_review_url), menu: c.items > 0, staff: c.staff > 0, team_logins: c.members >= 1,
     customers_imported: c.imported > 0, cards: c.products > 0, site_published: c.site > 0, links_created: c.links > 0, first_bill: c.orders > 0, first_closing: c.closings > 0,
   };
-  const steps = STEPS.map((s) => ({ ...s, done: !!auto[s.key] || manual.has(s.key) }));
+  const steps: { key: string; label: string; auto: boolean; done: boolean; required?: boolean }[] = STEPS.map((s) => ({ ...s, done: !!auto[s.key] || manual.has(s.key) }));
+  // other modules (the WhatsApp engine) add their own checks, or complete existing ones automatically
+  for (const fn of extraOnboarding) {
+    for (const x of await fn(ctx, businessId)) {
+      const i = steps.findIndex((s) => s.key === x.key);
+      if (i >= 0) steps[i] = { ...steps[i], done: steps[i].done || x.done, auto: true };
+      else steps.push({ ...x, auto: true, done: x.done || manual.has(x.key) });
+    }
+  }
   return { steps, percent: Math.round((steps.filter((s) => s.done).length / steps.length) * 100) };
 }
 

@@ -23,3 +23,4 @@ export * from './growth.ts';
 export * from './catalogue.ts';
 export * from './metrics.ts';
 export * from './owner.ts';
+export * from './ops.ts';

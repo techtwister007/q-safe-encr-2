@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { LOOK_JS } from './ui-look.ts';
+import { WA_JS } from './ui-wa.ts';
 
 /**
  * Minimal staff app (functional, intentionally plain: visual design comes later).
@@ -45,7 +46,7 @@ function showLogin(){
   $('#lf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('POST','/auth/login',{email:f.get('email'), password:f.get('password')}); location.hash=''; location.reload(); } catch(err){ $('#le').textContent = err.message; } };
 }
 function nav(){
-  const tabs = [['counter','Counter',BIZ],['calendar','Calendar',BIZ],['inbox','Inbox',BIZ],['closing','Close day',BIZ&&can('closing.write')],['owner','Owner',BIZ&&can('dashboard.read')],['growth','Growth',BIZ&&can('campaigns.read')],['setup','Setup',BIZ&&can('catalogue.write')],['site','Website',BIZ&&can('site.write')],['look','Customer app',BIZ&&can('site.write')],['agency','Control Centre',AG]].filter(t=>t[2]);
+  const tabs = [['counter','Counter',BIZ],['calendar','Calendar',BIZ],['inbox','Inbox',BIZ],['chats','WhatsApp',BIZ&&can('inbox.read')],['closing','Close day',BIZ&&can('closing.write')],['owner','Owner',BIZ&&can('dashboard.read')],['growth','Growth',BIZ&&can('campaigns.read')],['setup','Setup',BIZ&&can('catalogue.write')],['site','Website',BIZ&&can('site.write')],['look','Customer app',BIZ&&can('site.write')],['wa','WA settings',BIZ&&can('flags.write_owner')],['sim','Simulator',BIZ&&can('outbox.read')],['intake','Intake',BIZ&&can('business.settings')],['agency','Control Centre',AG],['ops','Ops queue',AG]].filter(t=>t[2]);
   document.body.innerHTML = '<header>' + (ME.businesses.length>1 ? '<select id="bizsel">'+ME.businesses.map(b=>'<option value="'+b.id+'"'+(BIZ&&b.id===BIZ.id?' selected':'')+'>'+h(b.name)+'</option>').join('')+'</select>' : '<b>'+h(BIZ?.name||'VectorScale')+'</b>')
     + tabs.map(t=>'<a href="#'+t[0]+'" data-t="'+t[0]+'">'+t[1]+'</a>').join('') + '<span style="flex:1"></span>'+(BIZ?'<button id="pinsw">Switch user</button>':'')+'<span>'+h(ME.actor.name)+'</span><button id="lo">Log out</button></header><main id="m"></main><div id="toast"></div>';
   $('#lo').onclick = async()=>{ await api('POST','/auth/logout',{}); location.reload(); };
@@ -257,6 +258,7 @@ VIEWS.agency = async (m) => {
   $('#bapp').onclick = ()=>guard(async()=>{ if (!confirm('Apply to all selected businesses?')) return; const r = await api('POST','/agencies/'+AG.id+'/bulk/apply', req()); toast('Applied '+r.applied+', failed '+r.failed); VIEWS.agency(m); });
   m.querySelectorAll('[data-rbk]').forEach(b=>b.onclick=()=>guard(async()=>{ if (confirm('Roll back this change everywhere?')) { await api('POST','/agencies/'+AG.id+'/bulk/'+b.dataset.rbk+'/rollback'); VIEWS.agency(m); } }));
 };
+${WA_JS}
 ${LOOK_JS}
 boot();
 `;

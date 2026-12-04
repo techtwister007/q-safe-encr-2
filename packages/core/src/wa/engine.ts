@@ -104,7 +104,7 @@ export async function simulateInbound(ctx: Ctx, businessId: string, input: { pho
     type: 'message', event_id: `sim.${crypto.randomUUID()}`, from: phone, name: input.name ?? null, at: ctx.now.toISOString(), reply_to: input.reply_to ?? null, referral: input.referral ?? null,
     message: input.button_id ? { kind: 'button', id: input.button_id, title: input.button_title ?? input.button_id } : input.media ? { kind: 'media', media_type: input.media.media_type, caption: input.media.caption ?? null } : { kind: 'text', text: input.text ?? '' },
   };
-  await ingestEvents(ctx, number.id, [event], 'simulator');
+  await ingestEvents(ctx, number.id, [event], 'simulator', businessId);
   return { event_id: event.event_id, number_id: number.id, phone };
 }
 
