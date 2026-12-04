@@ -134,6 +134,12 @@ export function createApp() {
     return c.json({ ok: true });
   });
 
+  // Meta Cloud API webhook verification handshake (GET with hub.challenge)
+  api.get('/wa/webhooks/:number_id', (c) => {
+    const token = process.env.META_WEBHOOK_VERIFY_TOKEN;
+    if (c.req.query('hub.mode') === 'subscribe' && token && c.req.query('hub.verify_token') === token) return c.text(c.req.query('hub.challenge') ?? '');
+    return c.text('forbidden', 403);
+  });
   // WhatsApp provider webhook (raw body for the signature check; acknowledged fast, processed right after)
   api.post('/wa/webhooks/:number_id', async (c) => {
     const id = c.req.param('number_id');

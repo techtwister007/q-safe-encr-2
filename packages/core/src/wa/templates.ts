@@ -5,7 +5,7 @@ import { audit } from '../services/audit.ts';
 import { emit } from '../services/events.ts';
 import { allCoreTemplates, BTN, templateVars, TYPE_INFO, typeInfo, variantBody, type WaCategory } from './library.ts';
 import { getNumber, numberForBusiness, numberRef, type NumberRow } from './numbers.ts';
-import { providerFor, ProviderError, type TemplateSpec, type TemplateVar } from './providers/index.ts';
+import { FakeProvider, providerFor, ProviderError, type TemplateSpec, type TemplateVar } from './providers/index.ts';
 
 export interface WaTemplate {
   id: string; business_id: string | null; key: string; variant: 'A' | 'B'; ab: string | null; version: number; name: string;
@@ -212,7 +212,7 @@ export async function resolveTemplate(ctx: Ctx, businessId: string, number: Numb
 /** Make templates instantly "approved" on the fake provider (local demo and tests). */
 export async function approveAllOnFake(ctx: Ctx, numberId: string) {
   const n = await getNumber(ctx, numberId);
-  if (n.provider !== 'fake') throw badRequest('Only for the fake provider');
+  if (!(providerFor(n) instanceof FakeProvider)) throw badRequest('Only for the fake provider');
   await submitTemplatesForNumber(ctx, numberId);
   const subs = await q(ctx, 'SELECT id, meta_id FROM wa.template_submissions WHERE number_id = $1', [numberId]);
   for (const s of subs) {

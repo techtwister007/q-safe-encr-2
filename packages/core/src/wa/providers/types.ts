@@ -5,8 +5,11 @@
 
 export interface NumberRef {
   id: string;
-  provider: 'fake' | 'chatsync';
+  /** adapter name from the provider registry: 'fake', 'chatsync', 'meta', or any adapter registered later (WATI, Gupshup…) */
+  provider: string;
   phone_number_id: string;
+  /** provider account: ChatSync account, or the Meta WhatsApp Business Account (WABA) id */
+  account?: string | null;
   display_phone: string;
   api_key_ref: string | null;
   webhook_secret_ref?: string | null;

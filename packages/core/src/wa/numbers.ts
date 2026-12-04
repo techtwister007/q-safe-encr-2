@@ -6,10 +6,11 @@ import { emit } from '../services/events.ts';
 import { flags } from '../services/flags.ts';
 import { enqueueMessage } from '../services/messaging.ts';
 import type { NumberRef } from './providers/types.ts';
+import { providerNames } from './providers/index.ts';
 
 export interface NumberRow extends NumberRef { business_id: string | null; status: string; quality: string; tier: string | null; per_minute: number; warmup_started_at: Date | null; health: any; account: string | null; created_at: Date }
 
-export const numberRef = (n: NumberRow): NumberRef => ({ id: n.id, provider: n.provider, phone_number_id: n.phone_number_id, display_phone: n.display_phone, api_key_ref: n.api_key_ref, webhook_secret_ref: n.webhook_secret_ref, coexistence: n.coexistence, mode: n.mode });
+export const numberRef = (n: NumberRow): NumberRef => ({ id: n.id, provider: n.provider, account: n.account, phone_number_id: n.phone_number_id, display_phone: n.display_phone, api_key_ref: n.api_key_ref, webhook_secret_ref: n.webhook_secret_ref, coexistence: n.coexistence, mode: n.mode });
 
 export async function getNumber(ctx: Ctx, id: string) {
   const n = await one<NumberRow>(ctx, 'SELECT * FROM wa.numbers WHERE id = $1', [id]);
@@ -30,7 +31,7 @@ export async function numberForBusiness(ctx: Ctx, businessId: string): Promise<N
 }
 
 export interface NumberInput {
-  business_id?: string | null; mode: 'A' | 'B'; provider?: 'fake' | 'chatsync'; display_phone: string; phone_number_id: string; account?: string | null;
+  business_id?: string | null; mode: 'A' | 'B'; provider?: string; display_phone: string; phone_number_id: string; account?: string | null;
   api_key_ref?: string | null; webhook_secret_ref?: string | null; coexistence?: boolean; per_minute?: number; status?: 'pending' | 'connected';
 }
 
@@ -44,6 +45,8 @@ export async function registerNumber(ctx: Ctx, input: NumberInput) {
   if (input.mode === 'A' && !ctx.actor.platform) throw forbidden('Only VectorScale platform admins can add the shared number');
   if (input.business_id) requirePerm(ctx, input.business_id, 'flags.write');
   if (input.api_key_ref && !/^[A-Z][A-Z0-9_]{2,63}$/.test(input.api_key_ref)) throw badRequest('api_key_ref is the NAME of an environment variable holding the key (e.g. CHATSYNC_KEY_GLAMOUR), never the key itself');
+  if (input.provider && !providerNames().includes(input.provider)) throw badRequest(`Unknown provider '${input.provider}'. Registered: ${providerNames().join(', ')}`);
+  if (input.provider === 'meta' && !input.account) throw badRequest('A Meta Cloud API number needs account = the WhatsApp Business Account (WABA) id');
   const phone = normalizePhone(input.display_phone);
   if (!phone) throw badRequest('Enter the WhatsApp number in full');
   const coexistence = input.coexistence ?? input.mode === 'B';
@@ -107,3 +110,23 @@ export function marketingDailyAllowance(n: NumberRow, now: Date): number | null 
 }
 
 export const canManageNumbers = (ctx: Ctx, agencyId: string) => ctx.actor.platform || hasAgencyPerm(ctx, agencyId, 'agency.write');
+
+/**
+ * Switch provider without downtime (no vendor lock-in): register the new number as `pending`, submit the template
+ * library to it, and once its templates are approved activate it here. The old number is disconnected in the same
+ * transaction; conversations move to the new number on their next message. Mode A shared numbers switch the same way.
+ */
+export async function activateNumber(ctx: Ctx, id: string, opts: { min_approved?: number } = {}) {
+  const n = await getNumber(ctx, id);
+  if (n.business_id) requirePerm(ctx, n.business_id, 'flags.write'); else if (!ctx.actor.platform) throw forbidden();
+  const approved = (await one<{ n: number }>(ctx, `SELECT count(*)::int AS n FROM wa.template_submissions WHERE number_id = $1 AND status IN ('APPROVED','FLAGGED')`, [id]))!.n;
+  const need = opts.min_approved ?? 1;
+  if (approved < need) throw badRequest(`Only ${approved} templates are approved on the new number yet; activate once the template library is approved (or pass min_approved: 0 to force)`);
+  const old = n.business_id
+    ? await q<NumberRow>(ctx, `SELECT * FROM wa.numbers WHERE business_id = $1 AND status = 'connected' AND id <> $2`, [n.business_id, id])
+    : await q<NumberRow>(ctx, `SELECT * FROM wa.numbers WHERE business_id IS NULL AND mode = 'A' AND status = 'connected' AND id <> $1`, [id]);
+  for (const o of old) await q(ctx, `UPDATE wa.numbers SET status = 'disconnected' WHERE id = $1`, [o.id]);
+  await q(ctx, `UPDATE wa.numbers SET status = 'connected', warmup_started_at = coalesce(warmup_started_at, $2) WHERE id = $1`, [id, ctx.now]);
+  await audit(ctx, { business_id: n.business_id, action: 'wa.number.activate', entity: 'wa_number', entity_id: id, before: old.map((o) => ({ id: o.id, provider: o.provider })), after: { id, provider: n.provider } });
+  return { activated: id, provider: n.provider, disconnected: old.map((o) => ({ id: o.id, provider: o.provider })), approved_templates: approved };
+}

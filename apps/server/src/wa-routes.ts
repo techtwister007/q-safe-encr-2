@@ -14,12 +14,17 @@ const platformOnly = (actor: core.Actor) => { if (!actor.platform) throw core.fo
 route({ method: 'GET', path: '/wa/numbers', tag: 'whatsapp-engine', summary: 'WhatsApp numbers (shared Mode A number and salon Mode B numbers) with quality and status', mcp: 'wa_list_numbers',
   query: z.object({ business_id: zId.optional() }), handler: ({ ctx, query }) => wa.listNumbers(ctx, query) });
 route({ method: 'POST', path: '/wa/numbers', tag: 'whatsapp-engine', summary: 'Register a WhatsApp number. api_key_ref is the NAME of the environment variable holding the provider key, never the key', mcp: 'wa_register_number',
-  body: z.object({ business_id: zId.nullable().optional(), mode: z.enum(['A', 'B']), provider: z.enum(['fake', 'chatsync']).default('chatsync'), display_phone: z.string(), phone_number_id: z.string().min(1), account: z.string().nullable().optional(),
+  body: z.object({ business_id: zId.nullable().optional(), mode: z.enum(['A', 'B']), provider: z.string().default('chatsync').describe('Adapter: chatsync, meta (direct Cloud API), fake, or any registered adapter'), display_phone: z.string(), phone_number_id: z.string().min(1), account: z.string().nullable().optional(),
     api_key_ref: z.string().nullable().optional(), webhook_secret_ref: z.string().nullable().optional(), coexistence: z.boolean().optional(), per_minute: z.number().int().positive().optional(), status: z.enum(['pending', 'connected']).optional() }),
   handler: ({ ctx, body }) => wa.registerNumber(ctx, body as any) });
 route({ method: 'PATCH', path: '/wa/numbers/:id', tag: 'whatsapp-engine', summary: 'Change a number: status, throughput, key/secret references, coexistence', mcp: 'wa_update_number',
   body: z.object({ status: z.enum(['pending', 'connected', 'disconnected']).optional(), per_minute: z.number().int().positive().optional(), api_key_ref: z.string().nullable().optional(), webhook_secret_ref: z.string().nullable().optional(), coexistence: z.boolean().optional() }),
   handler: ({ ctx, params, body }) => wa.updateNumber(ctx, params.id, body) });
+route({ method: 'POST', path: '/wa/numbers/:id/activate', tag: 'whatsapp-engine', summary: 'Switch to this number (e.g. moving from ChatSync to Meta Cloud API or WATI): activates it once its templates are approved and disconnects the old one', mcp: 'wa_activate_number',
+  body: z.object({ min_approved: z.number().int().min(0).optional() }), handler: ({ ctx, params, body }) => wa.activateNumber(ctx, params.id, body) });
+route({ method: 'POST', path: '/wa/numbers/:id/submit-templates', tag: 'whatsapp-engine', summary: 'Submit the template library to a number (new or pending numbers too)', mcp: 'wa_submit_templates_for_number',
+  body: z.object({ keys: z.array(z.string()).optional() }), handler: async ({ ctx, params, body }) => { const n = await wa.getNumber(ctx, params.id); if (n.business_id) core.requirePerm(ctx, n.business_id, 'flags.write'); else if (!ctx.actor.platform) throw core.forbidden(); return wa.submitTemplatesForNumber(ctx, params.id, body); } });
+route({ method: 'GET', path: '/wa/providers', tag: 'whatsapp-engine', summary: 'Registered WhatsApp provider adapters (no vendor lock-in: chatsync, meta, fake, and any added later)', mcp: 'wa_list_providers', handler: async () => wa.providerNames() });
 route({ method: 'GET', path: '/wa/numbers/:id/health', tag: 'whatsapp-engine', summary: 'Number health: quality, limit tier, sends in the last 24 h, failures, provider account usage', mcp: 'wa_number_health',
   handler: async ({ ctx, params }) => {
     const n = await wa.getNumber(ctx, params.id);
