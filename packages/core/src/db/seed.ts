@@ -3,10 +3,12 @@
  * Creates the VectorScale agency, a premium demo salon with 60 days of history, a basic salon,
  * logins for every role, and API keys for an AI agent and the WhatsApp system.
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import {
   migrate, withTx, SYSTEM, bootstrapPlatform, createAgency, createBusiness, addBusinessMember, createUser, q, setupDemoSalon, createCustomer, createOrder,
   createBooking, createLead, addReputationSnapshot, createSmartLink, publishSite, updateSiteDraft, submitClosing, createApiKey, actorForUser, closePools,
-  zonedTime, localDate, addDays, requestBooking, previewBill, expectedForDay, generateMonthlyReport,
+  zonedTime, localDate, addDays, requestBooking, previewBill, expectedForDay, generateMonthlyReport, setSiteTemplate, upsertStaff,
 } from '../index.ts';
 
 const reset = process.argv.includes('--reset');
@@ -107,6 +109,28 @@ await withTx(SYSTEM, async (ctx) => {
   await addReputationSnapshot(ctx, salon.id, { date: addDays(today, -30), rating: 4.3, review_count: 104 });
   await addReputationSnapshot(ctx, salon.id, { date: today, rating: 4.5, review_count: 131 });
   await updateSiteDraft(ctx, salon.id, { content: { testimonials: [{ name: 'Neha', text: 'Best hair spa in Indore!', rating: 5 }, { name: 'Arjun', text: 'Quick, clean and friendly.', rating: 5 }], announcement: 'Bridal season bookings open' } });
+  // customer app (Blush): photos, specialities, ratings, gallery, welcome copy, a holiday
+  await setSiteTemplate(ctx, salon.id, 'salon-blush');
+  await setSiteTemplate(ctx, out.basic.id, 'salon-blush');
+  // demo images: a real photo (jpg, webp or png) dropped into apps/server/static/demo with the same name wins over the drawn placeholder
+  const art = (n: string) => { for (const ext of ['webp', 'jpg', 'png']) if (existsSync(path.resolve(process.cwd(), `apps/server/static/demo/${n}.${ext}`))) return `/static/demo/${n}.${ext}`; return `/static/demo/${n}.svg`; };
+  const photos: Record<string, string> = { Haircut: 'haircut', 'Hair spa': 'spa', 'Hair colour': 'colour', Facial: 'facial', 'Beard trim': 'beard', 'Bridal makeup': 'bridal', 'Shampoo 250ml': 'shampoo' };
+  for (const [name, f] of Object.entries(photos)) await q(ctx, 'UPDATE catalogue_items SET photo_url = $3 WHERE business_id = $1 AND name = $2', [salon.id, name, art(`svc-${f}`)]);
+  await q(ctx, `UPDATE catalogue_items SET description = $3 WHERE business_id = $1 AND name = $2`, [salon.id, 'Hair spa', 'A deep-conditioning spa with a relaxing scalp massage. Leaves hair soft, shiny and easy to manage. Choose your hair length for the right price and time.']);
+  await q(ctx, `UPDATE catalogue_items SET description = $3 WHERE business_id = $1 AND name = $2`, [salon.id, 'Facial', 'A cleansing facial with exfoliation, massage and a mask matched to your skin type. Glow without the downtime.']);
+  await q(ctx, `UPDATE catalogue_items SET description = $3 WHERE business_id = $1 AND name = $2`, [salon.id, 'Haircut', 'Consultation, wash, precision cut and a quick blow-dry. Choose men or women.']);
+  await q(ctx, `UPDATE catalogue_categories SET icon = CASE name WHEN 'Hair' THEN 'scissors' WHEN 'Skin' THEN 'sparkles' WHEN 'Grooming' THEN 'scissors' WHEN 'Bridal & Makeup' THEN 'gem' ELSE icon END WHERE business_id = $1`, [salon.id]);
+  const staffArt: [any, string, string[], string][] = [[d.ravi, 'staff-1', ['Precision cuts', 'Colour', 'Beard styling'], 'Ten years of cutting and colour. Calm, detail-focused and great with first-timers.'], [d.sana, 'staff-2', ['Blow-dry', 'Hair spa'], 'Loves soft waves and healthy hair rituals.'], [d.meera, 'staff-3', ['Bridal', 'Makeup', 'Skin'], 'Leads our bridal and skin studio.']];
+  for (const [m, f, sp, bio] of staffArt) await q(ctx, 'UPDATE staff SET photo_url = $2, specialities = $3, bio = $4 WHERE id = $1', [m.id, art(f), sp, bio]);
+  const isha = await upsertStaff(ctx, salon.id, { name: 'Isha', level: 'junior', commission_bps: 600 });
+  await q(ctx, 'UPDATE staff SET photo_url = $2, specialities = $3 WHERE id = $1', [isha.id, art('staff-4'), ['Threading', 'Manicure']]);
+  for (const [m, n] of [[d.ravi, 9], [d.sana, 5], [d.meera, 2]] as const) {
+    const orders = await q(ctx, `SELECT DISTINCT o.id, o.customer_id FROM orders o JOIN order_lines l ON l.order_id = o.id WHERE o.business_id = $1 AND l.staff_id = $2 AND o.status = 'completed' AND NOT EXISTS (SELECT 1 FROM feedback f WHERE f.order_id = o.id) ORDER BY o.id LIMIT $3`, [salon.id, m.id, n]);
+    let i = 0;
+    for (const o of orders) await q(ctx, 'INSERT INTO feedback (business_id, order_id, customer_id, rating, created_at) VALUES ($1,$2,$3,$4,$5)', [salon.id, o.id, o.customer_id, [5, 5, 4, 5, 4, 5, 5, 4, 5][i++ % 9], new Date()]);
+  }
+  await q(ctx, `UPDATE businesses SET profile = profile || $2::jsonb WHERE id = $1`, [salon.id, JSON.stringify({ holidays: [{ date: addDays(today, 9), name: 'Festival holiday' }], city: 'Indore' })]);
+  await updateSiteDraft(ctx, salon.id, { content: { hero_image: art('hero'), offer_image: art('gallery-3'), welcome: { headline: 'Look good, feel beautiful', highlight: 'beautiful', subline: 'Hair, skin and bridal care in Vijay Nagar. Book your next visit in a few taps.' }, gallery: [1, 2, 3, 4, 5, 6].map((i) => art(`gallery-${i}`)), about: 'Glamour Studio is a hair, skin and bridal studio in Vijay Nagar, Indore, open since 2015. Our stylists are trained in precision cuts, colour, skin care and bridal makeup.' } });
   await publishSite(ctx, salon.id, 'Launch');
   await publishSite(ctx, out.basic.id, 'Launch');
   await createSmartLink(ctx, salon.id, { placement: 'counter', label: 'Counter NFC standee', code: 'glam' });

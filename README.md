@@ -95,6 +95,17 @@ The tests cover:
 - the HTTP API (auth, CSRF, idempotency, dry-run and approvals);
 - the MCP server.
 
+## Customer app (templates)
+
+Each salon's customers get an installable app and a website in one of the registered templates (today: **Blush** and **Orchid**). The
+agency chooses the template and changes its colours per salon in the Control Centre ("Customer app" tab), uploads a
+Lottie loading animation, and publishes. Customers log in with a code sent on WhatsApp, pick a stylist and a live
+time slot, and pay at the salon. See `docs/UI_TEMPLATES_SPEC.md` and `docs/ADDING_A_TEMPLATE.md`.
+
+Message types sent through the outbox include `login_otp` (customer login code, transactional). Assets (Poppins
+fonts, Lucide icons, the Lottie player) are self-hosted under `apps/server/static`; regenerate with `npm run assets`.
+Visual and layout checks: `npm run visual` (needs the running, seeded server).
+
 ## WhatsApp system integration
 
 The app never sends WhatsApp messages itself. It writes **message requests** to an outbox. VectorScale's WhatsApp system then:

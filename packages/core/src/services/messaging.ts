@@ -138,6 +138,10 @@ export async function updateMessageStatus(ctx: Ctx, id: string, status: 'sent' |
   // never move backwards except retry (pending) after failure
   if (status !== 'failed' && status !== 'pending' && order.indexOf(status) < order.indexOf(m.status)) return m;
   const row = await one(ctx, `UPDATE message_requests SET status = $2, error = $3, status_at = $4 WHERE id = $1 RETURNING *`, [id, status, error ?? null, ctx.now]);
+  // a login code must not outlive its delivery
+  if (m.type === 'login_otp' && ['sent', 'delivered', 'read', 'failed'].includes(status)) {
+    await q(ctx, `UPDATE message_requests SET data = '{}'::jsonb, preview_text = 'Login code (removed after delivery)' WHERE id = $1`, [id]);
+  }
   if (status === 'failed') await emit(ctx, m.business_id, 'message.failed', id, { type: m.type, error });
   return row;
 }
@@ -153,6 +157,8 @@ export async function listMessages(ctx: Ctx, f: { business_id?: string; status?:
   const params: unknown[] = [];
   const where: string[] = [];
   if (f.business_id) { requirePerm(ctx, f.business_id, 'outbox.read'); params.push(f.business_id); where.push(`m.business_id = $${params.length}`); }
+  // login codes are visible only to the WhatsApp system that delivers them, never to staff or agency users
+  if (ctx.actor.keyKind !== 'whatsapp' && ctx.actor.type !== 'system') where.push(`m.type <> 'login_otp'`);
   if (f.agency_id) { params.push(f.agency_id); where.push(`b.agency_id = $${params.length}`); }
   if (f.status) { params.push(f.status); where.push(`m.status = $${params.length}`); }
   if (f.customer_id) { params.push(f.customer_id); where.push(`m.customer_id = $${params.length}`); }

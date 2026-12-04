@@ -2,6 +2,8 @@
 
 Status: requirements agreed with the owner of VectorScale. Build **template 1 (Rose)** first, test it thoroughly and stop for review. Build **template 2 (Gilded)** only after approval. More templates will follow, so the system must make adding one routine.
 
+> **Update (owner decision):** template 1 is now called **Blush** (formerly "Rose"). The gold **Gilded** template (template 2) is **dropped and replaced by Orchid**, a violet template based on a different reference (lavender, gradient buttons, photo-led cards). Both templates share one flow: customers can book **several services in one visit**; a template only changes how the app looks, never how it works. Sections below that say "Rose" mean Blush; "Gilded" means Orchid.
+
 ## 1. What we are building
 
 Each salon's **customer-facing app** gets a choice of visual templates. This is what the salon's own customers use: the installable branded PWA and the public website at `vectorscale.in/<slug>` or a custom domain.
