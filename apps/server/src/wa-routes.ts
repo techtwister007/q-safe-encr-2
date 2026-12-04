@@ -145,3 +145,24 @@ route({ method: 'POST', path: `${B}/wa/ai/reviews/:id`, tag: 'whatsapp-ai', summ
   body: z.object({ status: z.enum(['fixed', 'dismissed']), note: z.string().max(500).optional() }), handler: ({ ctx, bid, params, body }) => wa.closeAiReview(ctx, bid, params.id, body.status, body.note) });
 route({ method: 'GET', path: `${B}/wa/ai/usage`, tag: 'whatsapp-ai', summary: 'AI spend this month vs the cap', mcp: 'wa_ai_usage',
   handler: async ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'dashboard.read'); return { ...(await wa.aiBudgetLeft(ctx, bid)), months: await core.q(ctx, 'SELECT * FROM wa.ai_usage WHERE business_id = $1 ORDER BY month DESC LIMIT 12', [bid]) }; } });
+
+// ───────── Leads (spec §8) ─────────
+route({ method: 'GET', path: `${B}/wa/leads/pipeline`, tag: 'whatsapp-leads', summary: 'Lead pipeline: by stage, by source (ad / QR placement / referral), ageing, and the scored list', mcp: 'wa_lead_pipeline',
+  query: z.object({ stage: z.string().optional(), source: z.string().optional(), assignee: zId.optional() }), handler: ({ ctx, bid, query }) => wa.pipeline(ctx, bid, query) });
+route({ method: 'POST', path: `${B}/wa/leads/bulk`, tag: 'whatsapp-leads', summary: 'Bulk update leads (stage, assignee, next follow-up)', mcp: 'wa_bulk_update_leads',
+  body: z.object({ ids: z.array(zId).min(1).max(200), patch: z.object({ status: z.enum(['new', 'contacted', 'qualified', 'booked', 'visited', 'lost']).optional(), lost_reason: z.string().optional(), assignee_user_id: zId.nullable().optional(), next_followup_at: z.string().nullable().optional() }) }),
+  handler: ({ ctx, bid, body }) => wa.bulkUpdateLeads(ctx, bid, body.ids, body.patch as any) });
+route({ method: 'POST', path: `${B}/wa/leads/:id/sequence`, tag: 'whatsapp-leads', summary: 'Start (or restart) or stop the follow-up sequence for a lead', mcp: 'wa_lead_sequence',
+  body: z.object({ action: z.enum(['start', 'stop']) }), handler: ({ ctx, bid, params, body }) => (body.action === 'start' ? wa.startSequence(ctx, bid, params.id) : wa.stopSequence(ctx, bid, params.id)) });
+route({ method: 'POST', path: `${B}/wa/leads/:id/score`, tag: 'whatsapp-leads', summary: 'Re-score a lead', handler: ({ ctx, bid, params }) => { core.requirePerm(ctx, bid, 'leads.write'); return wa.scoreLead(ctx, params.id); } });
+route({ method: 'GET', path: `${B}/wa/lead-sequence`, tag: 'whatsapp-leads', summary: 'The salon\'s lead follow-up steps (default: +1h free, +22h free with slots, +2d template, +7d template with offer, +30d lost)', mcp: 'wa_get_lead_sequence',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'leads.read'); return wa.getSequence(ctx, bid); } });
+route({ method: 'PUT', path: `${B}/wa/lead-sequence`, tag: 'whatsapp-leads', summary: 'Edit the follow-up steps (null resets to the default)', mcp: 'wa_set_lead_sequence',
+  body: z.object({ steps: z.array(z.object({ after_min: z.number().int().positive(), kind: z.enum(['free', 'free_slots', 'template', 'lose']), text: z.string().optional(), template_key: z.string().optional(), marketing: z.boolean().optional(), offer: z.boolean().optional() })).nullable() }),
+  handler: ({ ctx, bid, body }) => wa.setSequence(ctx, bid, body.steps as any) });
+route({ method: 'GET', path: `${B}/wa/leads/roi`, tag: 'whatsapp-leads', summary: 'Source ROI for a month: leads, bookings, visits, revenue, ad spend, cost per lead/booking, return on ad spend', mcp: 'wa_source_roi',
+  query: z.object({ month: z.string() }), handler: ({ ctx, bid, query }) => wa.sourceRoi(ctx, bid, query.month) });
+route({ method: 'PUT', path: `${B}/wa/ad-spend`, tag: 'whatsapp-leads', summary: 'Record ad spend for a source and month (e.g. source "ad:1203…" or "ref:glam-counter")', mcp: 'wa_set_ad_spend',
+  body: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), source: z.string().min(1).max(80), spend_paise: z.number().int().min(0) }), handler: ({ ctx, bid, body }) => wa.setAdSpend(ctx, bid, body) });
+route({ method: 'GET', path: `${B}/wa/leads/reactivation`, tag: 'whatsapp-leads', summary: 'Lost leads with marketing consent, for a reactivation campaign', mcp: 'wa_lead_reactivation',
+  query: z.object({ days: z.coerce.number().int().min(1).max(365).optional() }), handler: ({ ctx, bid, query }) => wa.reactivationCandidates(ctx, bid, query.days) });

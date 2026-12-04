@@ -212,7 +212,7 @@ export async function createOrder(ctx: Ctx, businessId: string, input: OrderInpu
     await q(ctx, `UPDATE bookings SET status = 'completed', completed_at = $2, order_id = $3, arrived_at = coalesce(arrived_at, $2) WHERE id = $1`, [input.booking_id, ctx.now, order.id]);
     await emit(ctx, businessId, 'booking.completed', input.booking_id, { order_id: order.id });
   }
-  if (input.customer_id) { await refreshCustomerStats(ctx, input.customer_id); await markLeadsBooked(ctx, businessId, input.customer_id); }
+  if (input.customer_id) { await refreshCustomerStats(ctx, input.customer_id); await markLeadsBooked(ctx, businessId, input.customer_id, { visited: { revenue_paise: res.priced.total_paise } }); }
   await audit(ctx, { business_id: businessId, action: 'order.create', entity: 'order', entity_id: order.id, after: { number, total_paise: res.priced.total_paise, discount: res.priced.manual_discount_paise, reason: input.discount?.reason ?? null } });
   await emit(ctx, businessId, 'order.created', order.id, { number, customer_id: input.customer_id ?? null, total_paise: res.priced.total_paise, paid_paise: res.paid, due_paise: res.due });
   await afterOrderMessages(ctx, businessId, order.id, input.customer_id ?? null, res.priced, number);

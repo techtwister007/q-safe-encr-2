@@ -276,13 +276,13 @@ describe('closing, leads, feedback, inbox', () => {
     expect(c.difference_paise).toBe(-20000);
     await expect(asRec((ctx) => submitClosing(ctx, A(), { counted_cash_paise: 0 }))).rejects.toThrow(/already closed/);
   });
-  it('lead becomes booked when the number books', async () => {
+  it('lead becomes visited (won, with revenue) when the number gets a bill', async () => {
     const l = await asRec((ctx) => createLead(ctx, A(), { name: 'Lead One', phone: '9800000301', source: 'instagram', interested_item_id: d.colour.id }));
     expect(l.status).toBe('new');
     const c = await newCustomer('Lead One', '9800000301');
     await asRec((ctx) => createOrder(ctx, A(), { customer_id: c.id, lines: [{ item_id: d.beard.id }], payments: [{ mode: 'cash', amount_paise: 15000 }] }));
     const leads = await asRec((ctx) => listLeads(ctx, A()));
-    expect(leads.find((x: any) => x.id === l.id).status).toBe('booked');
+    expect(leads.find((x: any) => x.id === l.id)).toMatchObject({ status: 'visited', revenue_paise: 15000 });
   });
   it('low rating opens complaint and alerts owner; resolving notifies customer', async () => {
     const c = await newCustomer('Unhappy', '9800000302');

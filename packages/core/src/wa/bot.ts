@@ -442,10 +442,10 @@ async function continueQuestions(ctx: Ctx, conv: Conversation, session: Session,
   if (packKey === 'bridal') {
     const summary = Object.entries(answers).map(([k, v]) => `${k.replace(/_/g, ' ')}: ${v}`).join('; ');
     const value = /above|60k/i.test(String(answers.budget)) ? 7500000 : /25k/i.test(String(answers.budget)) ? 4000000 : 2000000;
-    await leadFromChat(ctx, conv, { interest: 'Bridal / party', value_paise: value, notes: summary });
-    await q(ctx, `UPDATE leads SET notes = coalesce(notes, '') || $2 WHERE id = $1`, [conv.lead_id, `\nhigh_value: bridal enquiry`]);
+    // the lead scores as high value, which alerts the owner at once with the answers
+    await leadFromChat(ctx, conv, { interest: 'Bridal / party', value_paise: Math.max(value, 1_000_000), notes: `Bridal enquiry: ${summary}` });
+    await q(ctx, 'UPDATE leads SET estimated_value_paise = $2 WHERE id = $1', [conv.lead_id, value]);
     await requestHandover(ctx, conv, 'bridal enquiry: send a quote');
-    await alertOwner(ctx, conv, `🔥 Bridal enquiry from ${conv.name ?? 'a customer'}: ${summary}`, `bridal:${conv.id}:${localDate(ctx.now)}`);
     return text(ctx, conv, 'Thank you! Our bridal team will call you with a quote today. You can also see our work on our website.');
   }
   await setSession(ctx, conv, 'idle', { answers });

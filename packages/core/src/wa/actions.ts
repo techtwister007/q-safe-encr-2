@@ -160,6 +160,8 @@ export async function leadFromChat(ctx: Ctx, conv: Conversation, input: { intere
   if (input.notes && lead.notes !== input.notes) await q(ctx, `UPDATE leads SET notes = concat_ws(E'\n', notes, $2::text) WHERE id = $1 AND position($2 in coalesce(notes, '')) = 0`, [lead.id, input.notes]);
   await q(ctx, 'UPDATE wa.conversations SET lead_id = $2 WHERE id = $1', [conv.id, lead.id]);
   conv.lead_id = lead.id;
+  const { afterLeadCaptured } = await import('./leads.ts');
+  await afterLeadCaptured(ctx, lead.id, conv);
   return lead;
 }
 

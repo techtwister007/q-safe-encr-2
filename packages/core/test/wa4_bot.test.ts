@@ -201,7 +201,7 @@ describe('chatbot, AI receptionist, packs, login with WhatsApp', () => {
     const lead = await sys((ctx) => one(ctx, `SELECT * FROM leads WHERE phone = $1`, [p]));
     expect(lead.estimated_value_paise).toBe(7500000);
     expect(lead.notes).toMatch(/event date: 15 Feb/);
-    expect(await sys((ctx) => q(ctx, `SELECT 1 FROM message_requests WHERE type = 'owner_alert' AND preview_text LIKE '%Bridal enquiry%'`))).toHaveLength(1);
+    expect(await sys((ctx) => q(ctx, `SELECT 1 FROM message_requests WHERE type = 'owner_alert' AND preview_text LIKE '%High-value lead%Bridal enquiry%'`))).toHaveLength(1);
     await sys((ctx) => q(ctx, `UPDATE businesses SET profile = profile - 'salon_types' WHERE id = $1`, [A()]));
   });
 
