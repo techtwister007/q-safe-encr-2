@@ -1,7 +1,7 @@
 # Demo images
 
-The demo salon ships with **original generated artwork** (`apps/server/static/demo/*.svg`, made by
-`scripts/gen-demo-art.mjs`). No third-party photos are committed.
+The demo salon uses **free-licence photos** (`apps/server/static/demo/*.webp`, listed below). The drawn artwork
+(`*.svg`, made by `scripts/gen-demo-art.mjs`) stays as a fallback when a photo is missing.
 
 ## Using real photos in the demo
 
@@ -20,6 +20,27 @@ CC0 / Unsplash / Pexels). List every file here with its source and licence:
 
 | File | Source | Licence |
 |---|---|---|
-| (none yet) | | |
+| hero.webp | Unsplash photo 1522337360788-8b13dee7a37e | Unsplash License |
+| staff-1.webp | Unsplash photo 1507003211169-0a1dd7228f2d | Unsplash License |
+| staff-2.webp | Unsplash photo 1494790108377-be9c29b29330 | Unsplash License |
+| staff-3.webp | Unsplash photo 1531123897727-8f129e1688ce | Unsplash License |
+| staff-4.webp | Unsplash photo 1573496359142-b8d87734a5a2 | Unsplash License |
+| svc-haircut.webp | Unsplash photo 1562322140-8baeececf3df | Unsplash License |
+| svc-spa.webp | Unsplash photo 1560750588-73207b1ef5b8 | Unsplash License |
+| svc-colour.webp | Unsplash photo 1470259078422-826894b933aa | Unsplash License |
+| svc-facial.webp | Unsplash photo 1570172619644-dfd03ed5d881 | Unsplash License |
+| svc-beard.webp | Unsplash photo 1599351431202-1e0f0137899a | Unsplash License |
+| svc-bridal.webp | Unsplash photo 1487412947147-5cebf100ffc2 | Unsplash License |
+| svc-shampoo.webp | Unsplash photo 1519735777090-ec97162dc266 | Unsplash License |
+| gallery-1.webp | Unsplash photo 1521590832167-7bcbfaa6381f | Unsplash License |
+| gallery-2.webp | Unsplash photo 1559599101-f09722fb4948 | Unsplash License |
+| gallery-3.webp | Unsplash photo 1580618672591-eb180b1a973f | Unsplash License |
+| gallery-4.webp | Unsplash photo 1595476108010-b4d1f102b1b1 | Unsplash License |
+| gallery-5.webp | Unsplash photo 1633681926022-84c23e8cb2d6 | Unsplash License |
+| gallery-6.webp | Unsplash photo 1560869713-7d0a29430803 | Unsplash License |
+
+Find a photo at `https://unsplash.com/photos/<id>`. The Unsplash License allows free use, including commercial use, without
+asking or crediting (credit is appreciated). The people in the staff photos are stock models, not the salon's staff: they are
+placeholders for the demo only and must be replaced with the salon's own photos.
 
 Real salons upload their own photos in the Control Centre; these files are only the demo data.

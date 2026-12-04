@@ -130,7 +130,7 @@ await withTx(SYSTEM, async (ctx) => {
     for (const o of orders) await q(ctx, 'INSERT INTO feedback (business_id, order_id, customer_id, rating, created_at) VALUES ($1,$2,$3,$4,$5)', [salon.id, o.id, o.customer_id, [5, 5, 4, 5, 4, 5, 5, 4, 5][i++ % 9], new Date()]);
   }
   await q(ctx, `UPDATE businesses SET profile = profile || $2::jsonb WHERE id = $1`, [salon.id, JSON.stringify({ holidays: [{ date: addDays(today, 9), name: 'Festival holiday' }], city: 'Indore' })]);
-  await updateSiteDraft(ctx, salon.id, { content: { hero_image: art('hero'), welcome: { headline: 'Look good, feel beautiful', highlight: 'beautiful', subline: 'Hair, skin and bridal care in Vijay Nagar. Book your next visit in a few taps.' }, gallery: [1, 2, 3, 4, 5, 6].map((i) => art(`gallery-${i}`)), about: 'Glamour Studio is a hair, skin and bridal studio in Vijay Nagar, Indore, open since 2015. Our stylists are trained in precision cuts, colour, skin care and bridal makeup.' } });
+  await updateSiteDraft(ctx, salon.id, { content: { hero_image: art('hero'), offer_image: art('gallery-3'), welcome: { headline: 'Look good, feel beautiful', highlight: 'beautiful', subline: 'Hair, skin and bridal care in Vijay Nagar. Book your next visit in a few taps.' }, gallery: [1, 2, 3, 4, 5, 6].map((i) => art(`gallery-${i}`)), about: 'Glamour Studio is a hair, skin and bridal studio in Vijay Nagar, Indore, open since 2015. Our stylists are trained in precision cuts, colour, skin care and bridal makeup.' } });
   await publishSite(ctx, salon.id, 'Launch');
   await publishSite(ctx, out.basic.id, 'Launch');
   await createSmartLink(ctx, salon.id, { placement: 'counter', label: 'Counter NFC standee', code: 'glam' });

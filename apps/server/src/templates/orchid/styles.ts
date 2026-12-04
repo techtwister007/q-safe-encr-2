@@ -53,7 +53,7 @@ h1,h2,h3{font-weight:700;letter-spacing:-.015em}
 
 /* offer banner: photo under a violet wash */
 .obanner{position:relative;overflow:hidden;border-radius:26px;min-height:176px;padding:22px;color:#fff;display:flex;flex-direction:column;justify-content:center;gap:2px;
-  background:linear-gradient(100deg,rgb(76 37 160/.96) 0,rgb(112 66 214/.86) 46%,rgb(124 77 219/.12) 100%),var(--img,linear-gradient(135deg,var(--primary-2),var(--primary))) center/cover;box-shadow:var(--sh-float)}
+  background:linear-gradient(100deg,rgb(76 37 160/.97) 0,rgb(104 58 205/.88) 40%,rgb(124 77 219/0) 80%),var(--img,linear-gradient(135deg,var(--primary-2),var(--primary))) right center/cover;box-shadow:var(--sh-float)}
 .obanner small{font-size:14px;font-weight:600;opacity:.95}.obanner .big{font-size:36px;line-height:1.05;font-weight:800;letter-spacing:-.03em;margin:2px 0}.obanner .when{font-size:12.5px;opacity:.92;margin-bottom:12px}
 .obanner .go{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;min-height:44px;padding:5px 6px 5px 18px;border-radius:999px;background:#fff;color:var(--primary-ink);font-weight:700;font-size:14px}
 .obanner .go .circle{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--grad-deep);color:#fff}
