@@ -32,6 +32,34 @@ export async function serviceSpec(ctx: Ctx, businessId: string, input: { item_id
   return { item, variant, addons, duration_min: duration };
 }
 
+export interface CartLine { item_id: string; variant_id?: string | null; addon_ids?: string[] }
+/** What the customer picked: several services (each with option and add-ons) or, for older callers, one service. */
+export interface CartInput { items?: CartLine[]; item_id?: string; variant_id?: string | null; addon_ids?: string[] }
+export interface CartSpec extends ServiceSpec { lines: ServiceSpec[]; item_ids: string[] }
+export const MAX_CART_LINES = 6;
+
+/** "item:variant:addon+addon,item2" (the cart format used in links) → lines. Ignores anything that is not an id. */
+export function parseCart(text: string | null | undefined): CartLine[] {
+  const id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  return String(text ?? '').split(',').map((part) => {
+    const [item, variant, addons] = part.split(':');
+    return id.test(item ?? '') ? { item_id: item, variant_id: id.test(variant ?? '') ? variant : null, addon_ids: (addons ?? '').split('+').filter((a) => id.test(a)) } : null;
+  }).filter(Boolean).slice(0, MAX_CART_LINES) as CartLine[];
+}
+export const cartToString = (lines: CartLine[]) => lines.map((l) => [l.item_id, l.variant_id ?? '', (l.addon_ids ?? []).join('+')].join(':').replace(/:+$/, '')).join(',');
+export const cartLinesOf = (input: CartInput): CartLine[] => (input.items?.length ? input.items : input.item_id ? [{ item_id: input.item_id, variant_id: input.variant_id, addon_ids: input.addon_ids }] : []);
+
+/** Duration, price lines and stylist rules for the whole cart: one stylist does all services one after another. */
+export async function cartSpec(ctx: Ctx, businessId: string, input: CartInput): Promise<CartSpec> {
+  const lines = cartLinesOf(input);
+  if (!lines.length) throw badRequest('Choose at least one service');
+  if (lines.length > MAX_CART_LINES) throw badRequest(`Choose up to ${MAX_CART_LINES} services in one booking`);
+  if (new Set(lines.map((l) => l.item_id)).size !== lines.length) throw badRequest('Each service can be added once');
+  const specs: ServiceSpec[] = [];
+  for (const l of lines) specs.push(await serviceSpec(ctx, businessId, l as any));
+  return { ...specs[0], lines: specs, item_ids: specs.map((x) => x.item.id), duration_min: specs.reduce((a, x) => a + x.duration_min, 0) };
+}
+
 interface Env {
   tz: string; profile: any; nowMs: number; minNotice: number; maxDays: number; step: number; today: string;
   staff: { id: string | null }[];
@@ -40,14 +68,14 @@ interface Env {
   specific: boolean;
 }
 
-async function loadEnv(ctx: Ctx, businessId: string, spec: ServiceSpec, from: string, toExclusive: string, opts: { staff_id?: string | null; exclude_booking_id?: string | null }): Promise<Env> {
+async function loadEnv(ctx: Ctx, businessId: string, spec: CartSpec, from: string, toExclusive: string, opts: { staff_id?: string | null; exclude_booking_id?: string | null }): Promise<Env> {
   const b = await one(ctx, 'SELECT timezone, profile FROM businesses WHERE id = $1', [businessId]);
   if (!b) throw notFound('Business');
   const f = await flags(ctx, businessId);
   const all = await q(ctx, 'SELECT id, service_ids FROM staff WHERE business_id = $1 AND active ORDER BY sort, name', [businessId]);
-  let eligible: { id: string | null }[] = all.filter((s) => !s.service_ids || (s.service_ids as string[]).includes(spec.item.id)).map((s) => ({ id: s.id as string }));
+  let eligible: { id: string | null }[] = all.filter((s) => !s.service_ids || spec.item_ids.every((id) => (s.service_ids as string[]).includes(id))).map((s) => ({ id: s.id as string }));
   if (opts.staff_id) {
-    if (!eligible.some((s) => s.id === opts.staff_id)) throw badRequest('This stylist does not do this service');
+    if (!eligible.some((s) => s.id === opts.staff_id)) throw badRequest(spec.item_ids.length > 1 ? 'This stylist does not do all of these services' : 'This stylist does not do this service');
     eligible = eligible.filter((s) => s.id === opts.staff_id);
   } else if (!all.length) eligible = [{ id: null }]; // a salon without staff records: one shared chair
   const busyRows = await q(ctx, `SELECT l.staff_id, l.start_at, l.duration_min FROM booking_lines l JOIN bookings b ON b.id = l.booking_id
@@ -93,12 +121,12 @@ function computeDay(env: Env, date: string, durationMin: number): DayResult {
   return { date, state: slots.length ? 'open' : 'full', label: slots.length ? null : 'Fully booked', hours, slots };
 }
 
-export interface SlotQuery { item_id: string; variant_id?: string | null; addon_ids?: string[]; staff_id?: string | null }
+export interface SlotQuery extends CartInput { staff_id?: string | null }
 
 /** Free start times for one day. Respects hours, holidays, service length, stylist (or any free one), clashes, notice, horizon and slot step. */
 export async function slotsForDay(ctx: Ctx, businessId: string, input: SlotQuery & { date: string; exclude_booking_id?: string | null }): Promise<DayResult & { duration_min: number }> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) throw badRequest('Choose a day');
-  const spec = await serviceSpec(ctx, businessId, input);
+  const spec = await cartSpec(ctx, businessId, input);
   const env = await loadEnv(ctx, businessId, spec, input.date, addDays(input.date, 1), { staff_id: input.staff_id, exclude_booking_id: input.exclude_booking_id });
   return { ...computeDay(env, input.date, spec.duration_min), duration_min: spec.duration_min };
 }
@@ -106,7 +134,7 @@ export async function slotsForDay(ctx: Ctx, businessId: string, input: SlotQuery
 /** Which days of a month can be booked (for the calendar dots). */
 export async function availableDays(ctx: Ctx, businessId: string, input: SlotQuery & { month: string }) {
   if (!/^\d{4}-\d{2}$/.test(input.month)) throw badRequest('Use YYYY-MM');
-  const spec = await serviceSpec(ctx, businessId, input);
+  const spec = await cartSpec(ctx, businessId, input);
   const first = `${input.month}-01`;
   const next = addDays(first, 31).slice(0, 7) === input.month ? addDays(first, 32) : addDays(first, 31);
   const nextFirst = `${next.slice(0, 7)}-01`;
@@ -123,11 +151,11 @@ async function lockStaffDay(ctx: Ctx, businessId: string, staffIds: (string | nu
 }
 
 /** Take the slot's locks, re-read the day and return the slot with the stylist who will do it. Throws if it was taken meanwhile. */
-async function claimSlot(ctx: Ctx, businessId: string, spec: ServiceSpec, startAt: Date, opts: { staff_id?: string | null; exclude_booking_id?: string | null; prefer_staff_id?: string | null }) {
+async function claimSlot(ctx: Ctx, businessId: string, spec: CartSpec, startAt: Date, opts: { staff_id?: string | null; exclude_booking_id?: string | null; prefer_staff_id?: string | null }) {
   const biz = await one(ctx, 'SELECT timezone FROM businesses WHERE id = $1', [businessId]);
   const date = localDate(startAt, biz.timezone);
   const all = await q(ctx, 'SELECT id, service_ids FROM staff WHERE business_id = $1 AND active', [businessId]);
-  const candidates = opts.staff_id ? [opts.staff_id] : all.filter((s) => !s.service_ids || (s.service_ids as string[]).includes(spec.item.id)).map((s) => s.id as string);
+  const candidates = opts.staff_id ? [opts.staff_id] : all.filter((s) => !s.service_ids || spec.item_ids.every((id) => (s.service_ids as string[]).includes(id))).map((s) => s.id as string);
   await lockStaffDay(ctx, businessId, candidates.length ? candidates : [null], date);
   const env = await loadEnv(ctx, businessId, spec, date, addDays(date, 1), { staff_id: opts.staff_id, exclude_booking_id: opts.exclude_booking_id });
   const day = computeDay(env, date, spec.duration_min);
@@ -145,11 +173,14 @@ async function claimSlot(ctx: Ctx, businessId: string, spec: ServiceSpec, startA
 }
 
 /** Price quote for the booking summary: the existing pricing engine, with member price when the customer is a member. */
-export async function quoteBooking(ctx: Ctx, businessId: string, customerId: string | null, input: { item_id: string; variant_id?: string | null; addon_ids?: string[]; offer_code?: string | null }) {
-  const spec = await serviceSpec(ctx, businessId, input);
+export async function quoteBooking(ctx: Ctx, businessId: string, customerId: string | null, input: CartInput & { offer_code?: string | null }) {
+  const spec = await cartSpec(ctx, businessId, input);
   // "from" prices are quoted at the lowest price; the salon confirms the final price at the counter
-  const fromPrice = spec.item.price_type === 'from' && !input.variant_id ? (spec.item.min_price_paise ?? spec.item.price_paise) : null;
-  const p = await previewBill(ctx, businessId, { customer_id: customerId, lines: [{ item_id: input.item_id, variant_id: input.variant_id ?? null, addon_ids: input.addon_ids ?? [], ...(fromPrice !== null ? { price_paise: fromPrice } : {}) }], offer_code: input.offer_code?.trim() || null } as any);
+  const lines = spec.lines.map((l) => {
+    const fromPrice = l.item.price_type === 'from' && !l.variant ? (l.item.min_price_paise ?? l.item.price_paise) : null;
+    return { item_id: l.item.id, variant_id: l.variant?.id ?? null, addon_ids: l.addons.map((a) => a.id), ...(fromPrice !== null ? { price_paise: fromPrice } : {}) };
+  });
+  const p = await previewBill(ctx, businessId, { customer_id: customerId, lines, offer_code: input.offer_code?.trim() || null } as any);
   const f = await flags(ctx, businessId);
   const gstOn = !!f['gst.enabled'], inclusive = f['gst.tax_inclusive'] !== false;
   return {
@@ -172,19 +203,21 @@ export async function createCustomerBooking(ctx: Ctx, businessId: string, custom
   if (method === 'online' && !f['payments.online']) throw badRequest('Online payment is not available. Please choose Pay at salon.');
   const startAt = new Date(input.start_at);
   if (Number.isNaN(startAt.getTime())) throw badRequest('Choose a time');
-  const spec = await serviceSpec(ctx, businessId, input);
+  const spec = await cartSpec(ctx, businessId, input);
   const slot = await claimSlot(ctx, businessId, spec, startAt, { staff_id: input.staff_id });
   const clash = await one(ctx, `SELECT 1 FROM booking_lines l JOIN bookings b ON b.id = l.booking_id WHERE b.customer_id = $1 AND b.status IN ('confirmed','requested','arrived') AND l.start_at < $3 AND l.start_at + make_interval(mins => l.duration_min) > $2 LIMIT 1`,
     [customerId, startAt, new Date(startAt.getTime() + spec.duration_min * MIN)]);
   if (clash) throw conflict('You already have an appointment at this time.', { code: 'customer_clash' });
   const quote = await quoteBooking(ctx, businessId, customerId, input);
   const auto = f['booking.online_auto_confirm'] !== false;
-  const notes = [spec.addons.length ? `Add-ons: ${spec.addons.map((a) => a.name).join(', ')}` : '', input.notes?.slice(0, 300) ?? ''].filter(Boolean).join('\n') || null;
+  const addonNames = spec.lines.flatMap((l) => l.addons.map((a) => a.name));
+  const notes = [addonNames.length ? `Add-ons: ${addonNames.join(', ')}` : '', input.notes?.slice(0, 300) ?? ''].filter(Boolean).join('\n') || null;
   const booking = await createBooking(ctx, businessId, {
     customer_id: customerId, status: auto ? 'confirmed' : 'requested', source: 'app', start_at: startAt.toISOString(), notes,
-    lines: [{ item_id: spec.item.id, variant_id: spec.variant?.id ?? null, staff_id: slot.staff_id, start_at: startAt.toISOString(), duration_min: spec.duration_min }],
+    lines: spec.lines.map((l, i) => ({ item_id: l.item.id, variant_id: l.variant?.id ?? null, staff_id: slot.staff_id, duration_min: l.duration_min,
+      start_at: new Date(startAt.getTime() + spec.lines.slice(0, i).reduce((acc, x) => acc + x.duration_min, 0) * MIN).toISOString() })),
   });
-  await q(ctx, 'UPDATE bookings SET meta = $2 WHERE id = $1', [booking.id, JSON.stringify({ payment_method: method, offer_code: input.offer_code?.trim().toUpperCase() || null, addon_ids: spec.addons.map((a) => a.id), quote_total_paise: quote.total_paise, quote_subtotal_paise: quote.subtotal_paise })]);
+  await q(ctx, 'UPDATE bookings SET meta = $2 WHERE id = $1', [booking.id, JSON.stringify({ payment_method: method, offer_code: input.offer_code?.trim().toUpperCase() || null, lines: spec.lines.map((l) => ({ item_id: l.item.id, variant_id: l.variant?.id ?? null, addon_ids: l.addons.map((a) => a.id) })), addon_ids: spec.lines[0].addons.map((a) => a.id), quote_total_paise: quote.total_paise, quote_subtotal_paise: quote.subtotal_paise })]);
   await audit(ctx, { business_id: businessId, action: 'booking.customer_create', entity: 'booking', entity_id: booking.id, after: { start_at: startAt.toISOString(), staff_id: slot.staff_id, status: booking.status } });
   return customerBooking(ctx, businessId, customerId, booking.id);
 }
@@ -215,16 +248,22 @@ export async function rescheduleCustomerBooking(ctx: Ctx, businessId: string, cu
   if (!['requested', 'confirmed'].includes(b.status)) throw badRequest('This appointment cannot be changed');
   const hours = Number((await flags(ctx, businessId))['booking.cancel_hours_before'] ?? 3);
   if (!policyOk(b.start_at ? new Date(b.start_at) : null, hours, ctx.now)) throw new AppError(409, 'policy', `Appointments can be changed up to ${hours} hours before the start. Please call the salon.`);
-  const line = await one(ctx, 'SELECT item_id, variant_id, staff_id, duration_min FROM booking_lines WHERE booking_id = $1 ORDER BY start_at NULLS LAST LIMIT 1', [id]);
-  if (!line) throw badRequest('This appointment has no service');
+  const bl = await q(ctx, 'SELECT item_id, variant_id, staff_id FROM booking_lines WHERE booking_id = $1 ORDER BY start_at NULLS LAST', [id]);
+  if (!bl.length) throw badRequest('This appointment has no service');
+  const line = bl[0];
   const startAt = new Date(input.start_at);
   if (Number.isNaN(startAt.getTime())) throw badRequest('Choose a time');
-  const addonIds: string[] = b.meta?.addon_ids ?? [];
-  const spec = await serviceSpec(ctx, businessId, { item_id: line.item_id, variant_id: line.variant_id, addon_ids: addonIds });
+  const spec = await cartSpec(ctx, businessId, { items: cartOfBooking(bl, b.meta) });
   const slot = await claimSlot(ctx, businessId, spec, startAt, { staff_id: input.staff_id ?? null, exclude_booking_id: id, prefer_staff_id: line.staff_id });
   await rescheduleBooking(ctx, businessId, id, { start_at: startAt.toISOString() });
   await q(ctx, 'UPDATE booking_lines SET staff_id = $2 WHERE booking_id = $1', [id, slot.staff_id]);
   return customerBooking(ctx, businessId, customerId, id);
+}
+
+/** The services of a booking as cart lines (add-on ids come from the booking's saved meta). */
+function cartOfBooking(lines: { item_id: string; variant_id: string | null }[], meta: any): CartLine[] {
+  const saved: CartLine[] = meta?.lines ?? [];
+  return lines.map((l, i) => ({ item_id: l.item_id, variant_id: l.variant_id, addon_ids: saved.find((x) => x.item_id === l.item_id)?.addon_ids ?? (i === 0 && !saved.length ? meta?.addon_ids ?? [] : []) }));
 }
 
 export async function customerBooking(ctx: Ctx, businessId: string, customerId: string, id: string) {
@@ -255,7 +294,7 @@ export async function listCustomerBookings(ctx: Ctx, businessId: string, custome
       date: start ? localDate(start, biz.timezone) : (b.requested_slot?.date ?? null), time: start ? localTime(start, biz.timezone) : null, duration_min: duration,
       services: lines.map((l) => (l.variant ? `${l.item} (${l.variant})` : l.item)).join(', '), staff: [...new Set(lines.map((l) => l.staff).filter(Boolean))].join(', ') || null,
       item_id: lines[0]?.item_id ?? null, variant_id: lines[0]?.variant_id ?? null, staff_id: lines[0]?.staff_id ?? null, photo_url: lines[0]?.photo_url ?? null,
-      addon_ids: (b.meta?.addon_ids ?? []) as string[], total_paise: (b.meta?.quote_total_paise ?? null) as number | null, payment_method: (b.meta?.payment_method ?? 'pay_at_salon') as string,
+      cart: cartOfBooking(lines, b.meta), addon_ids: (b.meta?.addon_ids ?? []) as string[], total_paise: (b.meta?.quote_total_paise ?? null) as number | null, payment_method: (b.meta?.payment_method ?? 'pay_at_salon') as string,
       upcoming, can_cancel: changeable, can_reschedule: changeable, policy_hours: hours, is_request: b.status === 'requested',
       salon: { name: biz.name, address: biz.profile?.address ?? null },
     };

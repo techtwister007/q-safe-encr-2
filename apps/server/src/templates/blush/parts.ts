@@ -14,8 +14,9 @@ export function avatar(name: string, photo: string | null | undefined, cls = '')
 
 export const flatItems = (menu: any[]) => menu.flatMap((c) => c.items.filter((i: any) => i.kind === 'service').map((i: any) => ({ ...i, category: c.name, category_icon: c.icon })));
 
-export function bookHref(base: string, i: any) {
-  return i.variants?.length || i.has_addons ? `${base}/service/${i.id}` : `${base}/book/stylist${qs({ item: i.id })}`;
+export function bookHref(base: string, i: any, cart = '') {
+  if (cart) return `${base}/service/${i.id}${qs({ cart })}`;
+  return i.variants?.length || i.has_addons ? `${base}/service/${i.id}` : `${base}/book/stylist${qs({ cart: i.id })}`;
 }
 
 export function rating(avg: number, count?: number) {
@@ -32,7 +33,7 @@ export function serviceRow(p: PageData, i: any, idx = 0) {
   return `<div class="svc rise" style="--i:${Math.min(idx, 8)}" data-cat="${esc(i.category_id ?? '')}" data-name="${esc(`${i.name} ${i.category ?? ''}`.toLowerCase())}">
     <a class="thumb media" href="${href}" tabindex="-1" aria-hidden="true">${i.photo_url ? `<img src="${esc(i.photo_url)}" alt="" loading="lazy" decoding="async">` : `<div class="ph">${icon(iconForService(i.name, i.category_icon))}</div>`}</a>
     <div class="info"><a class="nm clamp2" href="${href}">${esc(i.name)}</a><span class="sb clamp1">${esc(sub)}</span><span class="price">${priceLabel(i)}</span></div>
-    <div class="side"><a class="pill" href="${bookHref(p.base, i)}" data-book aria-label="Book ${esc(i.name)}">Book</a></div></div>`;
+    <div class="side"><a class="pill" href="${bookHref(p.base, i, p.x.cart)}" ${p.x.cart ? '' : 'data-book'} aria-label="${p.x.cart ? 'Add' : 'Book'} ${esc(i.name)}">${p.x.cart ? 'Add' : 'Book'}</a></div></div>`;
 }
 
 export function offerLabel(o: any) { return o.kind === 'percent' ? `${o.value}% off` : `${rs(o.value)} off`; }
@@ -79,3 +80,9 @@ export function creditLine(p: PageData) {
 }
 
 export function ctaBar(inner: string, cls = '') { return `<div class="cta-bar ${cls}"><div>${inner}</div></div>`; }
+
+/** The services in this booking: one row each (with remove when there are several) and a link to add another. */
+export function cartBlock(cv: { rows: any[]; addMore: string | null }, opts: { compact?: boolean } = {}) {
+  const rows = cv.rows.map((r) => `<div class="cartrow">${media(r.photo_url, 'thumb sm', iconForService(r.name), '')}<div class="grow"><div class="t clamp2">${esc(r.name)}${r.variant ? ` <span class="muted">· ${esc(r.variant)}</span>` : ''}</div><div class="s">${durationLabel(r.duration_min)}${r.addons.length ? ` · ${esc(r.addons.join(', '))}` : ''}</div></div><span class="price">${rs(r.price_paise)}</span>${r.remove ? `<a class="iconbtn flat sm" href="${esc(r.remove)}" aria-label="Remove ${esc(r.name)}">${icon('x', 'sm')}</a>` : ''}</div>`).join('');
+  return `<div class="card cart rise${opts.compact ? ' compact' : ''}">${rows}${cv.addMore ? `<a class="addmore" href="${esc(cv.addMore)}">${icon('plus', 'sm')} Add another service</a>` : ''}</div>`;
+}

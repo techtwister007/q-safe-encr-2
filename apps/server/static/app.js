@@ -135,7 +135,9 @@
       $$('[data-total]').forEach(function (t) { t.textContent = (det.getAttribute('data-from') === '1' && !v ? 'from ' : '') + rupee(shown); });
       $$('[data-orig]').forEach(function (t) { t.hidden = member === null; t.textContent = member === null ? '' : rupee(total); });
       $$('[data-dur]').forEach(function (t) { t.textContent = dur >= 60 ? Math.floor(dur / 60) + ' hr' + (dur % 60 ? ' ' + (dur % 60) + ' min' : '') : dur + ' min'; });
-      var u = new URL(det.getAttribute('data-book'), location.href); if (v) u.searchParams.set('variant', v.value); if (addons.length) u.searchParams.set('addons', addons.join(','));
+      var line = det.getAttribute('data-item') + (v || addons.length ? ':' + (v ? v.value : '') : '') + (addons.length ? ':' + addons.join('+') : '');
+      var prefix = det.getAttribute('data-cart'), u = new URL(det.getAttribute('data-book'), location.href);
+      u.searchParams.set('cart', prefix ? prefix + ',' + line : line); if (cfg.embed) u.searchParams.set('embed', '1');
       $$('[data-book-link]').forEach(function (a) { a.setAttribute('href', u.pathname + u.search); });
     };
     det.addEventListener('change', upd); upd();

@@ -3,7 +3,7 @@ import { resetDb, makeWorld, actorOf, sys } from './helpers.ts';
 import {
   withTx, closePools, q, setupDemoSalon, createCustomer, createOrder, previewBill, createBooking, setFlag, upsertStaff, upsertOffer, upsertStoredValueProduct,
   zonedTime, addDays, customerActor, requestLoginOtp, verifyLoginOtp, customerFromSession, customerLogout, customerProfile, updateCustomerProfile,
-  slotsForDay, availableDays, createCustomerBooking, cancelCustomerBooking, rescheduleCustomerBooking, listCustomerBookings, bookingIcs, quoteBooking,
+  slotsForDay, availableDays, parseCart, cartToString, cartSpec, createCustomerBooking, cancelCustomerBooking, rescheduleCustomerBooking, listCustomerBookings, bookingIcs, quoteBooking,
   publicStaff, popularServices, saveMedia, validateLottie, listMessages, claimDueMessages, updateMessageStatus, rateLimit, palette, updateSiteDraft, publishSite, sitePalette,
   setSiteTemplate, publicSiteData, saveMedia as saveMediaFn, type Actor,
 } from '../src/index.ts';
@@ -505,6 +505,65 @@ describe('public data', () => {
     const meera = sd.staff.find((s: any) => s.name === 'Meera');
     expect(meera).toMatchObject({ photo_url: '/static/demo/staff-1.svg', specialities: ['Colour', 'Bridal'], role_label: 'Creative director' });
     expect(sd.popular.length).toBeGreaterThan(0);
+  });
+});
+describe('several services in one booking', () => {
+  const D = '2026-12-21'; // a Monday inside the booking window
+  it('cart text round-trips and ignores junk', () => {
+    const a = '63f939aa-6f56-414d-889b-e298f2e0cb2d', b = '52724724-6bcc-4075-8049-036d3f17a38c', v = 'a3a6f2d2-1e02-476b-943c-4c26455b1f5f', x = 'd1baba33-c8ea-4b08-b61d-ede3baa10886';
+    const lines = parseCart(`${a},${b}:${v}:${x}+${x},not-an-id,${a}:bad`);
+    expect(lines).toHaveLength(3);
+    expect(lines[1]).toEqual({ item_id: b, variant_id: v, addon_ids: [x, x] });
+    expect(cartToString([{ item_id: a }, { item_id: b, variant_id: v, addon_ids: [x] }])).toBe(`${a},${b}:${v}:${x}`);
+  });
+  it('slots use the total length of all services', async () => {
+    const r = await asCust((ctx) => slotsForDay(ctx, A(), { items: [{ item_id: d.facial.id }, { item_id: d.beard.id }], date: D }), NOW);
+    expect(r.duration_min).toBe(75);
+    expect(r.slots.at(-1)!.time).toBe('16:30'); // 75 minutes before 18:00 on a 30 minute grid
+  });
+  it('rules: no duplicates, at most 6, and the stylist must do every service', async () => {
+    await expect(asCust((ctx) => cartSpec(ctx, A(), { items: [{ item_id: d.facial.id }, { item_id: d.facial.id }] }), NOW)).rejects.toThrow(/once/);
+    await expect(asCust((ctx) => cartSpec(ctx, A(), { items: [] }), NOW)).rejects.toThrow(/at least one/);
+    const only = await asOwner((ctx) => upsertStaff(ctx, A(), { name: 'Facial only', level: 'senior' }));
+    await asOwner((ctx) => q(ctx, 'UPDATE staff SET service_ids = $2 WHERE id = $1', [only.id, [d.facial.id]]));
+    await expect(asCust((ctx) => slotsForDay(ctx, A(), { items: [{ item_id: d.facial.id }, { item_id: d.beard.id }], staff_id: only.id, date: D }), NOW)).rejects.toThrow(/all of these/);
+    const any = await asCust((ctx) => slotsForDay(ctx, A(), { items: [{ item_id: d.facial.id }, { item_id: d.beard.id }], date: D }), NOW);
+    expect(any.slots[0].staff_ids).not.toContain(only.id);
+    await asOwner((ctx) => upsertStaff(ctx, A(), { id: only.id, name: 'Facial only', active: false }));
+  });
+  it('books all services one after another with one stylist, one price quote and one confirmation', async () => {
+    const c = await customerWithSession('Multi Booker');
+    const items = [{ item_id: d.facial.id }, { item_id: d.beard.id }];
+    const q1 = await asCust((ctx) => quoteBooking(ctx, A(), c.id, { items }), NOW);
+    expect(q1.subtotal_paise).toBe(150000 + 15000);
+    const b = await asCust((ctx) => createCustomerBooking(ctx, A(), c.id, { items, start_at: at(D, '11:00'), staff_id: d.meera.id }), NOW);
+    expect(b).toMatchObject({ services: 'Facial, Beard trim', staff: 'Meera', time: '11:00', duration_min: 75, total_paise: 165000 });
+    expect(b.cart.map((x) => x.item_id)).toEqual([d.facial.id, d.beard.id]);
+    const lines = await sys((ctx) => q(ctx, 'SELECT l.item_id, l.start_at, l.duration_min, l.staff_id FROM booking_lines l WHERE l.booking_id = $1 ORDER BY l.start_at', [b.id]));
+    expect(lines).toHaveLength(2);
+    expect(new Date(lines[1].start_at).getTime() - new Date(lines[0].start_at).getTime()).toBe(60 * 60000);
+    expect(new Set(lines.map((l) => l.staff_id)).size).toBe(1);
+    expect((await messages('booking_confirmation')).filter((m) => m.data.booking_id === b.id)).toHaveLength(1);
+    // Meera is busy for the whole 75 minutes
+    const r = await asCust((ctx) => slotsForDay(ctx, A(), { item_id: d.beard.id, staff_id: d.meera.id, date: D }), NOW);
+    const times = r.slots.map((x) => x.time);
+    expect(times).not.toContain('11:00'); expect(times).not.toContain('12:00'); expect(times).toContain('12:30'); expect(times).toContain('10:30');
+    // legacy single-service callers still work next to carts
+    const single = await customerWithSession();
+    const s1 = await asCust((ctx) => createCustomerBooking(ctx, A(), single.id, { item_id: d.beard.id, start_at: at(D, '15:00'), staff_id: d.ravi.id }), NOW);
+    expect(s1.services).toBe('Beard trim');
+  });
+  it('reschedule moves every service and cancel releases them all', async () => {
+    const c = await customerWithSession();
+    const items = [{ item_id: d.facial.id }, { item_id: d.beard.id }];
+    const b = await asCust((ctx) => createCustomerBooking(ctx, A(), c.id, { items, start_at: at(D, '13:00'), staff_id: d.sana.id }), NOW);
+    const m = await asCust((ctx) => rescheduleCustomerBooking(ctx, A(), c.id, b.id, { start_at: at('2026-12-23', '14:00') }), NOW);
+    expect(m).toMatchObject({ date: '2026-12-23', time: '14:00', duration_min: 75, services: 'Facial, Beard trim' });
+    const lines = await sys((ctx) => q(ctx, 'SELECT start_at FROM booking_lines WHERE booking_id = $1 ORDER BY start_at', [b.id]));
+    expect(new Date(lines[1].start_at).getTime() - new Date(lines[0].start_at).getTime()).toBe(60 * 60000);
+    await asCust((ctx) => cancelCustomerBooking(ctx, A(), c.id, b.id), NOW);
+    const r = await asCust((ctx) => slotsForDay(ctx, A(), { item_id: d.facial.id, staff_id: d.sana.id, date: '2026-12-23' }), NOW);
+    expect(r.slots.map((x) => x.time)).toContain('14:00');
   });
 });
 void rateLimit; void claimDueMessages; void upsertOffer; void upsertStoredValueProduct; void saveMediaFn;

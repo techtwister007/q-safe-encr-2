@@ -12,7 +12,10 @@ export const customerCookie = (businessId: string, token: string, maxAgeS: numbe
 const json = (data: unknown, headers: Record<string, string> = {}, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } });
 const P = '/public/:bid';
 const zAddons = z.preprocess((v) => (typeof v === 'string' ? v.split(',').filter(Boolean) : v), z.array(zId)).optional();
-const slotQuery = z.object({ item_id: zId, variant_id: zId.optional(), addon_ids: zAddons, staff_id: z.preprocess((v) => (v === 'any' || v === '' ? undefined : v), zId.optional()) });
+const zLine = z.object({ item_id: zId, variant_id: zId.nullable().optional(), addon_ids: z.array(zId).optional() });
+/** one service (item_id, variant_id, addon_ids) or several (items, or cart="item:variant:addon+addon,item2") */
+const withCart = <T extends Record<string, any>>(q: T) => ({ ...q, items: q.items ?? (q.cart ? core.parseCart(q.cart) : undefined) });
+const slotQuery = z.object({ item_id: zId.optional(), variant_id: zId.optional(), addon_ids: zAddons, cart: z.string().max(1000).optional(), staff_id: z.preprocess((v) => (v === 'any' || v === '' ? undefined : v), zId.optional()) });
 const tooMany = () => new core.AppError(429, 'rate_limited', 'Too many attempts. Please try again in a few minutes.');
 
 // ───────── Customer app (what a salon's customers use; no staff login) ─────────
@@ -44,17 +47,17 @@ route({ method: 'PATCH', path: `${P}/me`, tag: 'customer-app', summary: 'Update 
   handler: ({ ctx, bid, customer, body }) => core.updateCustomerProfile(ctx, bid, customer!.id, body) });
 route({ method: 'GET', path: `${P}/services/:id`, tag: 'customer-app', summary: 'One service with options, add-ons, stylists and the member price', public: true, customer: 'optional',
   handler: ({ ctx, bid, params, customer }) => core.serviceDetail(ctx, bid, params.id, customer?.id ?? null) });
-route({ method: 'GET', path: `${P}/staff`, tag: 'customer-app', summary: 'Stylists with photo, level, specialities and rating (shown from 3 ratings)', public: true, customer: 'optional', query: z.object({ item_id: zId.optional() }),
-  handler: ({ ctx, bid, query }) => core.publicStaff(ctx, bid, query) });
+route({ method: 'GET', path: `${P}/staff`, tag: 'customer-app', summary: 'Stylists with photo, level, specialities and rating (shown from 3 ratings)', public: true, customer: 'optional', query: z.object({ item_id: zId.optional(), cart: z.string().max(1000).optional() }),
+  handler: ({ ctx, bid, query }) => core.publicStaff(ctx, bid, { item_id: query.item_id, item_ids: query.cart ? core.parseCart(query.cart).map((l) => l.item_id) : undefined }) });
 route({ method: 'GET', path: `${P}/availability/days`, tag: 'customer-app', summary: 'Which days of a month have free times for a service', public: true, customer: 'optional', query: slotQuery.extend({ month: zMonth }),
-  handler: ({ ctx, bid, query }) => core.availableDays(ctx, bid, query) });
+  handler: ({ ctx, bid, query }) => core.availableDays(ctx, bid, withCart(query)) });
 route({ method: 'GET', path: `${P}/availability/slots`, tag: 'customer-app', summary: 'Free start times for one day (hours, duration, stylist, clashes, notice and horizon applied)', public: true, customer: 'optional', query: slotQuery.extend({ date: zDate }),
-  handler: ({ ctx, bid, query }) => core.slotsForDay(ctx, bid, query) });
+  handler: ({ ctx, bid, query }) => core.slotsForDay(ctx, bid, withCart(query)) });
 route({ method: 'POST', path: `${P}/quote`, tag: 'customer-app', summary: 'Price breakdown for a booking: subtotal, member discount, offer code, GST, total', public: true, customer: 'optional',
-  body: z.object({ item_id: zId, variant_id: zId.nullable().optional(), addon_ids: z.array(zId).optional(), offer_code: z.string().nullable().optional() }),
+  body: z.object({ items: z.array(zLine).max(6).optional(), item_id: zId.optional(), variant_id: zId.nullable().optional(), addon_ids: z.array(zId).optional(), offer_code: z.string().nullable().optional() }),
   handler: ({ ctx, bid, body, customer }) => core.quoteBooking(ctx, bid, customer?.id ?? null, body) });
-route({ method: 'POST', path: `${P}/bookings`, tag: 'customer-app', summary: 'Book a slot (customer login needed). Pay at salon; online payment only when payments.online is on', public: true, customer: 'required',
-  body: z.object({ item_id: zId, variant_id: zId.nullable().optional(), addon_ids: z.array(zId).optional(), staff_id: zId.nullable().optional(), start_at: z.string(), offer_code: z.string().nullable().optional(), payment_method: z.enum(['pay_at_salon', 'online']).optional(), notes: z.string().max(300).nullable().optional() }),
+route({ method: 'POST', path: `${P}/bookings`, tag: 'customer-app', summary: 'Book a slot for one or several services (customer login needed). Pay at salon; online payment only when payments.online is on', public: true, customer: 'required',
+  body: z.object({ items: z.array(zLine).max(6).optional(), item_id: zId.optional(), variant_id: zId.nullable().optional(), addon_ids: z.array(zId).optional(), staff_id: zId.nullable().optional(), start_at: z.string(), offer_code: z.string().nullable().optional(), payment_method: z.enum(['pay_at_salon', 'online']).optional(), notes: z.string().max(300).nullable().optional() }),
   handler: ({ ctx, bid, body, customer }) => core.createCustomerBooking(ctx, bid, customer!.id, body as any) });
 route({ method: 'GET', path: `${P}/bookings`, tag: 'customer-app', summary: 'My appointments: upcoming and past', public: true, customer: 'required',
   handler: ({ ctx, bid, customer }) => core.listCustomerBookings(ctx, bid, customer!.id) });

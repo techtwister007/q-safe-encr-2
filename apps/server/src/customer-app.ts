@@ -106,29 +106,44 @@ export function registerCustomerApp(pub: Hono, h: { biz: (c: Context) => any; ba
     });
   };
 
+  /** Everything the booking flow carries in the link: the cart (one or several services), stylist, day, time, offer code. */
   const flow = (c: Context): any => {
     const q = c.req.query();
-    return { item: UUID.test(q.item ?? '') ? q.item : null, variant: UUID.test(q.variant ?? '') ? q.variant : null, addons: uuidList(q.addons), staff: UUID.test(q.staff ?? '') ? q.staff : null, date: /^\d{4}-\d{2}-\d{2}$/.test(q.date ?? '') ? q.date : null, month: /^\d{4}-\d{2}$/.test(q.month ?? '') ? q.month : null, start: q.start ?? null, code: (q.code ?? '').trim().slice(0, 30) };
+    const cart: core.CartLine[] = q.cart ? core.parseCart(q.cart) : UUID.test(q.item ?? '') ? [{ item_id: q.item!, variant_id: UUID.test(q.variant ?? '') ? q.variant : null, addon_ids: uuidList(q.addons) }] : [];
+    return { cart, cartStr: core.cartToString(cart), staff: UUID.test(q.staff ?? '') ? q.staff : null, date: /^\d{4}-\d{2}-\d{2}$/.test(q.date ?? '') ? q.date : null, month: /^\d{4}-\d{2}$/.test(q.month ?? '') ? q.month : null, start: q.start ?? null, code: (q.code ?? '').trim().slice(0, 30), embed: q.embed === '1' };
   };
   const notFound = () => new core.AppError(404, 'not_found', 'We could not find that service.');
+  /** The services in the cart as rows for the screens (with a link that removes one) and the link that adds another. */
+  const cartView = (spec: core.CartSpec, base: string, f: any) => ({
+    rows: spec.lines.map((l, i) => {
+      const rest = f.cart.filter((_: any, k: number) => k !== i);
+      const price = (l.variant?.price_paise ?? (l.item.price_type === 'from' ? l.item.min_price_paise ?? l.item.price_paise : l.item.price_paise)) + l.addons.reduce((a, x) => a + x.price_paise, 0);
+      return { item_id: l.item.id, name: l.item.name, variant: l.variant?.name ?? null, addons: l.addons.map((x) => x.name), duration_min: l.duration_min, price_paise: price, photo_url: l.item.photo_url, remove: spec.lines.length > 1 ? `${base}/book/stylist${qs(rest.length ? { cart: core.cartToString(rest), embed: f.embed ? '1' : '' } : {})}` : null };
+    }),
+    addMore: `${base}/services?cart=${encodeURIComponent(f.cartStr)}${f.embed ? '&embed=1' : ''}`,
+  });
+  const qs = (o: Record<string, string>) => { const p = new URLSearchParams(Object.entries(o).filter(([, v]) => v)); const t = p.toString(); return t ? `?${t}` : ''; };
 
   screen('/welcome', 'welcome');
   screen('/login', 'login', async ({ c, customer, base }) => (customer ? Response.redirect(new URL(c.req.query('next') && /^\/[^\/\\]/.test(c.req.query('next')!) ? c.req.query('next')! : `${base}/`, c.req.url).toString(), 302) : {}));
   screen('/', 'home', async ({ ctx, b, customer }) => ({ upcoming: customer ? (await core.listCustomerBookings(ctx, b.id, customer.id)).upcoming[0] ?? null : null }));
-  screen('/services', 'services', async ({ c }) => ({ q: c.req.query('q') ?? '', cat: UUID.test(c.req.query('cat') ?? '') ? c.req.query('cat') : '' }));
-  screen('/service/:id', 'service', async ({ c, ctx, b, customer }) => { if (!UUID.test((c.req.param('id') as string))) throw notFound(); return { service: await core.serviceDetail(ctx, b.id, (c.req.param('id') as string), customer?.id ?? null) }; });
-
-  screen('/book/stylist', 'stylist', async ({ c, ctx, b, customer }) => {
-    const f = flow(c); if (!f.item) throw notFound();
-    const spec = await core.serviceSpec(ctx, b.id, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons });
-    const quote = await core.quoteBooking(ctx, b.id, customer?.id ?? null, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons });
-    return { spec, staff: await core.publicStaff(ctx, b.id, { item_id: f.item }), addonsParam: f.addons.join(','), priceFrom: quote.total_paise };
+  screen('/services', 'services', async ({ c }) => ({ q: c.req.query('q') ?? '', cat: UUID.test(c.req.query('cat') ?? '') ? c.req.query('cat') : '', cart: core.cartToString(core.parseCart(c.req.query('cart'))) }));
+  screen('/service/:id', 'service', async ({ c, ctx, b, customer }) => {
+    if (!UUID.test((c.req.param('id') as string))) throw notFound();
+    return { service: await core.serviceDetail(ctx, b.id, (c.req.param('id') as string), customer?.id ?? null), cart: core.cartToString(core.parseCart(c.req.query('cart'))) };
   });
 
-  const timeData = async (ctx: core.Ctx, b: any, f: any, spec: any, opts: { staffId: string | null; exclude?: string; path: string; keep: Record<string, string>; reschedule?: string }) => {
+  screen('/book/stylist', 'stylist', async ({ c, ctx, b, customer, base }) => {
+    const f = flow(c); if (!f.cart.length) throw notFound();
+    const spec = await core.cartSpec(ctx, b.id, { items: f.cart });
+    const quote = await core.quoteBooking(ctx, b.id, customer?.id ?? null, { items: f.cart });
+    return { spec, cartStr: f.cartStr, cartView: cartView(spec, base, f), staff: await core.publicStaff(ctx, b.id, { item_ids: spec.item_ids }), priceFrom: quote.total_paise };
+  });
+
+  const timeData = async (ctx: core.Ctx, b: any, f: any, spec: core.CartSpec, opts: { staffId: string | null; exclude?: string; path: string; keep: Record<string, string>; reschedule?: string; base: string }) => {
     const today = core.localDate(ctx.now, b.timezone);
     let month = f.month ?? (f.date ? f.date.slice(0, 7) : today.slice(0, 7));
-    const q = { item_id: spec.item.id, variant_id: spec.variant?.id, addon_ids: spec.addons.map((a: any) => a.id), staff_id: opts.staffId };
+    const q = { items: f.cart, staff_id: opts.staffId };
     let days = await core.availableDays(ctx, b.id, { ...q, month });
     if (!f.month && !f.date && !days.days.some((d: any) => d.state === 'open')) {
       const nm = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5) , 1)).toISOString().slice(0, 7);
@@ -137,38 +152,39 @@ export function registerCustomerApp(pub: Hono, h: { biz: (c: Context) => any; ba
     const date = f.date && f.date.startsWith(month) ? f.date : days.days.find((d: any) => d.state === 'open')?.date ?? null;
     const day = date ? await core.slotsForDay(ctx, b.id, { ...q, date, exclude_booking_id: opts.exclude }) : null;
     const flags = await core.flags(ctx, b.id);
-    return { spec, month: days, date, day, duration: days.duration_min, staffId: opts.staffId, addonsParam: f.addons.join(','), path: opts.path, keep: opts.keep, reschedule: opts.reschedule ?? null, horizon: flags['booking.max_days_ahead'] };
+    return { spec, cartStr: f.cartStr, cartView: cartView(spec, opts.base, f), month: days, date, day, duration: days.duration_min, staffId: opts.staffId, path: opts.path, keep: opts.keep, reschedule: opts.reschedule ?? null, horizon: flags['booking.max_days_ahead'] };
   };
 
-  screen('/book/time', 'time', async ({ c, ctx, b }) => {
-    const f = flow(c); if (!f.item) throw notFound();
-    const spec = await core.serviceSpec(ctx, b.id, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons });
-    const keep: Record<string, string> = { item: f.item, ...(f.variant ? { variant: f.variant } : {}), ...(f.addons.length ? { addons: f.addons.join(',') } : {}), staff: f.staff ?? 'any', ...(c.req.query('embed') === '1' ? { embed: '1' } : {}) };
-    return timeData(ctx, b, f, spec, { staffId: f.staff, path: '/book/time', keep });
+  screen('/book/time', 'time', async ({ c, ctx, b, base }) => {
+    const f = flow(c); if (!f.cart.length) throw notFound();
+    const spec = await core.cartSpec(ctx, b.id, { items: f.cart });
+    const keep: Record<string, string> = { cart: f.cartStr, staff: f.staff ?? 'any', ...(f.embed ? { embed: '1' } : {}) };
+    return timeData(ctx, b, f, spec, { staffId: f.staff, path: '/book/time', keep, base });
   });
-  screen('/appointments/:id/reschedule', 'time', async ({ c, ctx, b, customer }) => {
+  screen('/appointments/:id/reschedule', 'time', async ({ c, ctx, b, customer, base }) => {
     const id = (c.req.param('id') as string); if (!UUID.test(id)) throw notFound();
     const list = await core.listCustomerBookings(ctx, b.id, customer!.id);
     const a = list.upcoming.find((x) => x.id === id);
-    if (!a || !a.can_reschedule || !a.item_id) throw new core.AppError(400, 'bad_request', 'This appointment can no longer be changed online. Please call the salon.');
-    const spec = await core.serviceSpec(ctx, b.id, { item_id: a.item_id, variant_id: a.variant_id, addon_ids: a.addon_ids });
-    return timeData(ctx, b, flow(c), spec, { staffId: null, exclude: id, path: `/appointments/${id}/reschedule`, keep: {}, reschedule: id });
+    if (!a || !a.can_reschedule || !a.cart.length) throw new core.AppError(400, 'bad_request', 'This appointment can no longer be changed online. Please call the salon.');
+    const spec = await core.cartSpec(ctx, b.id, { items: a.cart });
+    const f = { ...flow(c), cart: a.cart, cartStr: core.cartToString(a.cart) };
+    const t = await timeData(ctx, b, f, spec, { staffId: null, exclude: id, path: `/appointments/${id}/reschedule`, keep: {}, reschedule: id, base });
+    return { ...t, cartView: { rows: t.cartView.rows.map((r) => ({ ...r, remove: null })), addMore: null } };
   }, { needLogin: true });
 
   screen('/book/summary', 'summary', async ({ c, ctx, b, d, customer, base }) => {
-    const f = flow(c); if (!f.item || !f.start) throw notFound();
+    const f = flow(c); if (!f.cart.length || !f.start) throw notFound();
     const start = new Date(f.start); if (Number.isNaN(start.getTime())) throw notFound();
-    const spec = await core.serviceSpec(ctx, b.id, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons });
+    const spec = await core.cartSpec(ctx, b.id, { items: f.cart });
     const date = core.localDate(start, b.timezone);
-    const day = await core.slotsForDay(ctx, b.id, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons, staff_id: f.staff, date });
+    const day = await core.slotsForDay(ctx, b.id, { items: f.cart, staff_id: f.staff, date });
     if (!day.slots.some((s) => new Date(s.start_at).getTime() === start.getTime())) throw new core.AppError(409, 'conflict', 'That time is no longer available. Please choose another.');
     let quote, codeError: string | null = null;
-    try { quote = await core.quoteBooking(ctx, b.id, customer!.id, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons, offer_code: f.code }); }
-    catch (e: any) { if (!(e instanceof core.AppError)) throw e; codeError = f.code ? 'That offer code cannot be used for this booking.' : e.message; quote = await core.quoteBooking(ctx, b.id, customer!.id, { item_id: f.item, variant_id: f.variant, addon_ids: f.addons }); }
+    try { quote = await core.quoteBooking(ctx, b.id, customer!.id, { items: f.cart, offer_code: f.code }); }
+    catch (e: any) { if (!(e instanceof core.AppError)) throw e; codeError = f.code ? 'That offer code cannot be used for this booking.' : e.message; quote = await core.quoteBooking(ctx, b.id, customer!.id, { items: f.cart }); }
     const staff = f.staff ? (await core.publicStaff(ctx, b.id)).find((s) => s.id === f.staff) : null;
     const end = core.localTime(new Date(start.getTime() + spec.duration_min * 60000), b.timezone);
-    void d; void base;
-    return { spec, quote, codeError, code: codeError ? '' : f.code, staffId: f.staff, staffName: staff?.name ?? null, start: start.toISOString(), addonsParam: f.addons.join(','), slot: { date, time: core.localTime(start, b.timezone), end }, payOnline: !!d.flags['payments.online'] };
+    return { spec, cartStr: f.cartStr, cartView: cartView(spec, base, f), quote, codeError, code: codeError ? '' : f.code, staffId: f.staff, staffName: staff?.name ?? null, start: start.toISOString(), slot: { date, time: core.localTime(start, b.timezone), end }, payOnline: !!d.flags['payments.online'] };
   }, { needLogin: true });
 
   screen('/booking/:id/confirmed', 'confirmed', async ({ c, ctx, b, customer }) => {

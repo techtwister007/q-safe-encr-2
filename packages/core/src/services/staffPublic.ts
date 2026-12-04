@@ -10,7 +10,7 @@ export const levelLabel = (level: string | null | undefined, role?: string | nul
  * Active staff with what the customer app shows: photo, level, specialities and rating (average and count of the
  * customer feedback on bills where the person served; hidden below 3 ratings). With `item_id`, only staff who do that service.
  */
-export async function publicStaff(ctx: Ctx, businessId: string, opts: { item_id?: string | null } = {}) {
+export async function publicStaff(ctx: Ctx, businessId: string, opts: { item_id?: string | null; item_ids?: string[] } = {}) {
   const rows = await q(ctx, `SELECT s.id, s.name, s.role_label, s.level, s.photo_url, s.bio, s.specialities, s.service_ids,
       r.avg::float AS rating_avg, coalesce(r.n, 0)::int AS rating_count
     FROM staff s LEFT JOIN LATERAL (
@@ -19,7 +19,7 @@ export async function publicStaff(ctx: Ctx, businessId: string, opts: { item_id?
     ) r ON true
     WHERE s.business_id = $1 AND s.active ORDER BY s.sort, s.name`, [businessId]);
   return rows
-    .filter((s) => !opts.item_id || !s.service_ids || (s.service_ids as string[]).includes(opts.item_id))
+    .filter((s) => !s.service_ids || (opts.item_ids?.length ? opts.item_ids : opts.item_id ? [opts.item_id] : []).every((id) => (s.service_ids as string[]).includes(id)))
     .map((s) => ({
       id: s.id as string, name: s.name as string, title: levelLabel(s.level, s.role_label), level: s.level as string | null, photo_url: s.photo_url as string | null, bio: s.bio as string | null,
       specialities: (s.specialities ?? []) as string[], service_ids: s.service_ids as string[] | null,

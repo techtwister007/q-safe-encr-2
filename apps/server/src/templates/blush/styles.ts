@@ -361,4 +361,10 @@ details.faq summary .ic{transition:transform .25s var(--ease);color:var(--primar
   .done-hero{max-width:1200px;margin:28px auto 0;border-radius:32px}
   .embed .svc-sheet .svc-list{grid-template-columns:1fr}
 }
+
+/* ───────── cart (several services in one booking) ───────── */
+.cart{padding:6px 16px}.cartrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}.cartrow .thumb.sm{width:52px;height:52px;border-radius:12px}.cartrow .t{font-weight:600;font-size:14.5px;line-height:1.3}.cartrow .s{font-size:12.5px;color:var(--muted)}
+.iconbtn.sm{width:44px;height:44px;margin-right:-10px;box-shadow:none;background:transparent}
+.addmore{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:2px 0;font-weight:600;color:var(--primary-ink)}
+.cart.compact .thumb.sm{display:none}
 `;
