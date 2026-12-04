@@ -4,7 +4,7 @@ import {
   withTx, closePools, q, setupDemoSalon, createCustomer, searchCustomers, getCustomer, mergeCustomers, importCustomers, createOrder, previewBill, editOrder, cancelOrder,
   refundOrder, collectPayment, getOrder, setFlag, customerBalances, decideApproval, listApprovals, requestBooking, confirmBooking, createBooking, addAdvance, setBookingStatus,
   getBooking, calendar, suggestTimes, submitClosing, getClosing, createLead, listLeads, submitFeedback, updateComplaint, listComplaints, inbox, setConsent, customerLinks,
-  localDate, addDays, zonedTime, getMenu, upsertItem, expireEntitlements, adjustBalance, linkFamily, type Actor,
+  localDate, addDays, zonedTime, getMenu, upsertItem, expireEntitlements, adjustBalance, linkFamily, upsertOffer, updateAgencySettings, getAgencySettings, publicActor, type Actor,
 } from '../src/index.ts';
 
 let w: Awaited<ReturnType<typeof makeWorld>>;
@@ -171,6 +171,28 @@ describe('billing', () => {
     expect(p.total_paise).toBe(15000 - 6000);
     await expect(asRec((ctx) => previewBill(ctx, A(), { customer_id: c.id, lines: [{ item_id: d.beard.id }], redeem_points: 50 }))).rejects.toThrow(/Minimum 100/);
   });
+  it('offers need a minimum bill and never make a service free', async () => {
+    await asOwner((ctx) => upsertOffer(ctx, A(), { code: 'FREE', name: 'Free anything', kind: 'percent', value: 100 }));
+    await asOwner((ctx) => upsertOffer(ctx, A(), { code: 'BIG1000', name: '₹1000 off', kind: 'flat', value: 100000 }));
+    // beard trim is ₹150: below the salon-wide ₹500 minimum, so no offer applies
+    const small = await asRec((ctx) => previewBill(ctx, A(), { lines: [{ item_id: d.beard.id }], offer_code: 'FREE' }));
+    expect(small.offer_discount_paise).toBe(0);
+    expect(small.total_paise).toBe(15000);
+    expect(small.warnings.join(' ')).toMatch(/at least ₹500/);
+    // facial ₹1500: a 100% or ₹1000 offer is capped at 50% of the bill
+    const pct = await asRec((ctx) => previewBill(ctx, A(), { lines: [{ item_id: d.facial.id }], offer_code: 'FREE' }));
+    expect(pct.offer_discount_paise).toBe(75000);
+    expect(pct.warnings.join(' ')).toMatch(/limited to 50%/);
+    const flat = await asRec((ctx) => previewBill(ctx, A(), { lines: [{ item_id: d.facial.id }], offer_code: 'BIG1000' }));
+    expect(flat.offer_discount_paise).toBe(75000);
+    // the owner can change both limits
+    await asOwner((ctx) => setFlag(ctx, { type: 'business', key: A() }, 'offers.min_order_paise', 10000));
+    await asOwner((ctx) => setFlag(ctx, { type: 'business', key: A() }, 'offers.max_percent_of_bill', 20));
+    const after = await asRec((ctx) => previewBill(ctx, A(), { lines: [{ item_id: d.beard.id }], offer_code: 'FREE' }));
+    expect(after.offer_discount_paise).toBe(3000);
+    await asOwner((ctx) => setFlag(ctx, { type: 'business', key: A() }, 'offers.min_order_paise', 50000));
+    await asOwner((ctx) => setFlag(ctx, { type: 'business', key: A() }, 'offers.max_percent_of_bill', 50));
+  });
   it('edit with reason recomputes ledger and alerts owner; pending payment then collect; refunds need owner', async () => {
     const c = await newCustomer('Manav', '9800000106');
     const o = await asRec((ctx) => createOrder(ctx, A(), { customer_id: c.id, lines: [{ item_id: d.facial.id, staff_id: d.ravi.id }], payments: [{ mode: 'cash', amount_paise: 100000 }] }));
@@ -276,6 +298,22 @@ describe('closing, leads, feedback, inbox', () => {
     await expect(asOwner((ctx) => updateComplaint(ctx, A(), k.id, { status: 'resolved' }))).rejects.toThrow(/resolve/);
     await asOwner((ctx) => updateComplaint(ctx, A(), k.id, { status: 'resolved', resolution_note: 'Free soothing treatment booked' }));
     expect((await messages('complaint_update')).some((m) => m.customer_id === c.id)).toBe(true);
+  });
+  it('low rating also alerts the VectorScale team on the agency alert number', async () => {
+    const am = await actorOf(w.agencyUser.id);
+    await expect(withTx(am, (ctx) => updateAgencySettings(ctx, w.agency.id, { alert_phone: 'abc' }))).rejects.toThrow(/valid mobile/);
+    await withTx(am, (ctx) => updateAgencySettings(ctx, w.agency.id, { alert_phone: '98000 77777' }));
+    expect((await withTx(am, (ctx) => getAgencySettings(ctx, w.agency.id))).alert_phone).toMatch(/9800077777$/);
+    await expect(withTx(owner, (ctx) => updateAgencySettings(ctx, w.agency.id, { alert_phone: '9800077778' }))).rejects.toThrow();
+    const c = await newCustomer('Unhappy Two', '9800000303');
+    const o = await asRec((ctx) => createOrder(ctx, A(), { customer_id: c.id, lines: [{ item_id: d.facial.id }], payments: [{ mode: 'cash', amount_paise: 150000 }] }));
+    const token = (await sys((ctx) => customerLinks(ctx, A(), c.id, { order_id: o.id }))).feedback_url.split('/f/')[1];
+    // the real feedback page runs as the public actor, which cannot read the agencies table
+    await withTx(publicActor(A()), (ctx) => submitFeedback(ctx, token, { rating: 1, comment: 'Rude staff' }));
+    const alerts = (await messages('owner_alert')).filter((m) => m.preview_text.includes('Rude staff'));
+    expect(alerts.map((m) => m.recipient).sort()).toEqual(['agency', 'owner']);
+    expect(alerts.find((m) => m.recipient === 'agency').phone).toMatch(/9800077777$/);
+    expect(alerts.find((m) => m.recipient === 'agency').preview_text).toContain('Glamour Studio');
   });
   it('inbox gathers follow-ups', async () => {
     await sys((ctx) => requestBooking(ctx, A(), { name: 'Inbox Req', phone: '9800000401', items: [{ item_id: d.facial.id }], date: addDays(localDate(new Date()), 2), time_of_day: 'evening' }));

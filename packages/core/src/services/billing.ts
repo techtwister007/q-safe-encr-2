@@ -66,6 +66,7 @@ export async function buildPricingContext(ctx: Ctx, businessId: string, input: O
       member_combines_with_offers: !!f['entitlements.member_combines_with_offers'], commission_enabled: !!f['staff.commission_enabled'],
       loyalty_enabled: !!f['loyalty.enabled'], loyalty: f['loyalty.rule'] as LoyaltyRule, points_balance: loyalty.points, stamps_balance: loyalty.stamps,
       max_discount_percent: f['discounts.max_percent_without_approval'], max_discount_paise: f['discounts.max_paise_without_approval'],
+      offer_min_order_paise: Number(f['offers.min_order_paise'] ?? 0), offer_max_percent: Number(f['offers.max_percent_of_bill'] ?? 100),
     },
   };
   return { pc, flags: f, ents };

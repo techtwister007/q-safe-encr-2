@@ -1,5 +1,6 @@
 import { needsApproval, one, q, requireAgencyPerm, requirePerm, type Ctx } from '../context.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
+import { normalizePhone } from '../util.ts';
 import { audit } from './audit.ts';
 import { setFlag } from './flags.ts';
 import { overrideTemplate } from './messaging.ts';
@@ -289,3 +290,27 @@ export async function exportCustomersCsv(ctx: Ctx, businessId: string) {
   return toCsv(rows.map((r: any) => ({ ...r, tags: (r.tags ?? []).join(' ') })));
 }
 
+
+// ───────── Agency settings ─────────
+/** Agency-wide settings. `alert_phone` receives low-rating and complaint alerts from every client (WhatsApp, via the outbox). */
+export async function getAgencySettings(ctx: Ctx, agencyId: string) {
+  requireAgencyPerm(ctx, agencyId, 'agency.read');
+  const a = await one<{ id: string; name: string; settings: any }>(ctx, 'SELECT id, name, settings FROM agencies WHERE id = $1', [agencyId]);
+  if (!a) throw notFound('Agency');
+  return { id: a.id, name: a.name, alert_phone: a.settings?.alert_phone ?? null };
+}
+
+export async function updateAgencySettings(ctx: Ctx, agencyId: string, patch: { alert_phone?: string | null }) {
+  requireAgencyPerm(ctx, agencyId, 'agency.write');
+  const before = await getAgencySettings(ctx, agencyId);
+  const next: Record<string, unknown> = {};
+  if (patch.alert_phone !== undefined) {
+    const p = patch.alert_phone ? normalizePhone(patch.alert_phone) : null;
+    if (patch.alert_phone && !p) throw badRequest('Enter a valid mobile number for alerts');
+    next.alert_phone = p;
+  }
+  // agencies rows are only writable by platform admins under RLS, so this goes through the owner-side helper
+  await one(ctx, 'SELECT vs_set_agency_settings($1, $2::jsonb) AS ok', [agencyId, JSON.stringify(next)]);
+  await audit(ctx, { agency_id: agencyId, action: 'agency.settings', entity: 'agency', entity_id: agencyId, before, after: next });
+  return getAgencySettings(ctx, agencyId);
+}

@@ -8,7 +8,7 @@ import { flags } from './flags.ts';
 export interface EnqueueInput {
   business_id: string;
   customer_id?: string | null;
-  recipient?: 'customer' | 'owner';
+  recipient?: 'customer' | 'owner' | 'agency';
   phone?: string | null;
   name?: string | null;
   type: string;
@@ -60,6 +60,7 @@ export async function enqueueMessage(ctx: Ctx, input: EnqueueInput): Promise<Enq
     name = name ?? c.name;
   }
   if (recipient === 'owner') phone = phone ?? normalizePhone(b.profile?.owner_phone);
+  if (recipient === 'agency') phone = phone ?? normalizePhone((await one<{ p: string | null }>(ctx, 'SELECT vs_agency_alert_phone($1) AS p', [b.id]))?.p ?? null);
   if (!phone) return { queued: false, reason: 'no_phone' };
   if (input.dedupe_key) {
     const exists = await one(ctx, 'SELECT id FROM message_requests WHERE business_id = $1 AND dedupe_key = $2', [b.id, input.dedupe_key]);

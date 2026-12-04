@@ -43,6 +43,10 @@ export interface PricingContext {
     gst_enabled: boolean; tax_inclusive: boolean; prepaid_gst_at_sale: boolean; member_combines_with_offers: boolean; commission_enabled: boolean;
     loyalty_enabled: boolean; loyalty: LoyaltyRule; points_balance: number; stamps_balance: number;
     max_discount_percent: number; max_discount_paise: number;
+    /** Salon-wide minimum bill for any offer (the offer's own minimum wins when higher). */
+    offer_min_order_paise?: number;
+    /** An offer never takes more than this % of the bill it applies to. */
+    offer_max_percent?: number;
   };
 }
 
@@ -193,13 +197,18 @@ export function priceBill(input: BillInput, c: PricingContext): PricedBill {
       && (l.member_discount_paise === 0 || (o.combinable_with_member && s.member_combines_with_offers)));
     const base = eligible.reduce((a, l) => a + l.gross_paise - l.member_discount_paise, 0);
     if (!eligible.length) warnings.push(`Offer ${o.code} does not apply to these items`);
-    else if (base < o.min_bill_paise) warnings.push(`Offer ${o.code} needs a minimum of ₹${o.min_bill_paise / 100}`);
+    else if (base < Math.max(o.min_bill_paise, s.offer_min_order_paise ?? 0)) warnings.push(`Offer ${o.code} needs a bill of at least ₹${Math.max(o.min_bill_paise, s.offer_min_order_paise ?? 0) / 100}`);
     else {
       offerId = o.id;
-      if (o.kind === 'percent') {
+      const cap = Math.floor((base * Math.min(100, Math.max(0, s.offer_max_percent ?? 100))) / 100);
+      const raw = o.kind === 'percent'
+        ? eligible.reduce((a, l) => a + Math.floor(((l.gross_paise - l.member_discount_paise) * o.value) / 100), 0)
+        : Math.min(o.value, base);
+      if (o.kind === 'percent' && raw <= cap) {
         for (const l of eligible) l.offer_discount_paise = Math.floor(((l.gross_paise - l.member_discount_paise) * o.value) / 100);
       } else {
-        const amt = Math.min(o.value, base);
+        const amt = Math.min(raw, cap);
+        if (amt < raw) warnings.push(`Offer ${o.code} is limited to ${s.offer_max_percent}% of this bill`);
         const parts = prorate(amt, eligible.map((l) => l.gross_paise - l.member_discount_paise));
         eligible.forEach((l, i) => (l.offer_discount_paise = parts[i]));
       }

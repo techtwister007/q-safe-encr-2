@@ -11,6 +11,8 @@ export const FLAG_DEFINITIONS: FlagDef[] = [
   { key: 'gst.prepaid_mode', type: 'string', default: 'at_use', description: "GST on prepaid credit: 'at_use' (charged on each bill) or 'at_sale' (charged when credit is sold)", owner_editable: true, category: 'billing' },
   { key: 'discounts.max_percent_without_approval', type: 'number', default: 20, description: 'Largest bill discount (%) a receptionist can give without owner approval', owner_editable: true, category: 'billing' },
   { key: 'discounts.max_paise_without_approval', type: 'number', default: 100000, description: 'Largest bill discount (paise) without owner approval', owner_editable: true, category: 'billing' },
+  { key: 'offers.min_order_paise', type: 'number', default: 50000, description: 'Minimum bill (paise) before any offer code, referral credit, birthday or welcome code applies. An offer with a higher minimum of its own uses that.', owner_editable: true, category: 'billing' },
+  { key: 'offers.max_percent_of_bill', type: 'number', default: 50, description: 'An offer code never takes more than this % off the bill it applies to, so nobody gets a service free', owner_editable: true, category: 'billing' },
   { key: 'discounts.reasons', type: 'json', default: ['Regular', 'Owner friend', 'Complaint', 'Festival', 'Other'], description: 'Discount reason choices', owner_editable: true, category: 'billing' },
   { key: 'staff.commission_enabled', type: 'boolean', default: true, description: 'Calculate stylist commission on bills', owner_editable: true, category: 'billing' },
   // stored value
@@ -37,6 +39,7 @@ export const FLAG_DEFINITIONS: FlagDef[] = [
   { key: 'messaging.promo_daily_cap', type: 'number', default: 200, description: 'Maximum promotional messages per day', category: 'messaging' },
   { key: 'messaging.quiet_hours', type: 'json', default: { start: '21:00', end: '09:00' }, description: 'No promotional messages in these local hours', category: 'messaging' },
   { key: 'reviews.post_visit_enabled', type: 'boolean', default: true, description: 'Post-visit thank-you with Google review link and private feedback', owner_editable: true, category: 'messaging' },
+  { key: 'reviews.alert_agency_on_low_rating', type: 'boolean', default: true, description: 'Also alert the VectorScale team (agency alert number) when a customer rates 1–3 or a complaint is opened', category: 'messaging' },
   { key: 'reviews.post_visit_delay_minutes', type: 'number', default: 120, description: 'Minutes after the bill to send the post-visit message', owner_editable: true, category: 'messaging' },
   { key: 'retention.revisit_reminders', type: 'boolean', default: true, description: 'Revisit reminders by service interval', owner_editable: true, category: 'messaging' },
   { key: 'retention.birthday_wishes', type: 'boolean', default: true, description: 'Birthday wishes', owner_editable: true, category: 'messaging' },

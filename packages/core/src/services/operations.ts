@@ -134,7 +134,13 @@ export async function openComplaint(ctx: Ctx, businessId: string, input: { custo
     [businessId, input.customer_id ?? null, input.order_id ?? null, input.feedback_id ?? null, input.staff_id ?? null, input.description, input.category ?? null, ctx.now]);
   await emit(ctx, businessId, 'complaint.opened', row.id, { customer_id: input.customer_id ?? null });
   const c = input.customer_id ? await one(ctx, 'SELECT name FROM customers WHERE id = $1', [input.customer_id]) : null;
-  await enqueueMessage(ctx, { business_id: businessId, recipient: 'owner', type: 'owner_alert', dedupe_key: `complaint:${row.id}`, data: { message: `Complaint from ${c?.name ?? 'a customer'}: "${input.description}"` } });
+  const message = `Complaint from ${c?.name ?? 'a customer'}: "${input.description}"`;
+  await enqueueMessage(ctx, { business_id: businessId, recipient: 'owner', type: 'owner_alert', dedupe_key: `complaint:${row.id}`, data: { message } });
+  // low ratings and complaints also reach the VectorScale team, so the agency can follow up with the salon
+  if ((await flags(ctx, businessId))['reviews.alert_agency_on_low_rating']) {
+    const b = await one<{ name: string }>(ctx, 'SELECT name FROM businesses WHERE id = $1', [businessId]);
+    await enqueueMessage(ctx, { business_id: businessId, recipient: 'agency', type: 'owner_alert', dedupe_key: `complaint_agency:${row.id}`, data: { message: `${b?.name ?? 'A client'}: ${message}` } });
+  }
   return row;
 }
 
