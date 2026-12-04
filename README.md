@@ -1,0 +1,131 @@
+# VectorScale OS
+
+VectorScale OS is the operating system behind VectorScale's subscription services for local businesses. Salons come first. One multi-tenant app covers:
+
+- counter billing, appointments and daily closing;
+- customers, prepaid cards, packages, memberships and loyalty;
+- reviews, complaints, leads, reminders and campaigns;
+- each client's website, branded app and NFC/QR tap pages;
+- the owner dashboard and monthly impact report;
+- the VectorScale Control Centre;
+- an API and MCP server for AI agents.
+
+The full feature list is in `docs/FINAL_SPEC.md` and the screen-by-screen UX is in `docs/UX_SPEC.md`.
+
+> The encryption demo files in the repository root (`app.py`, `index.html`, `list.txt`, `req.txt`) belong to the older project and are not part of this app.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `packages/core` | Domain logic, Postgres schema (`src/db/migrations`), row-level tenant isolation, automations, demo seed |
+| `apps/server` | Hono HTTP server: REST API `/api/v1` (+ OpenAPI), public sites, tap pages, card/bill/feedback/report pages, a minimal staff app at `/app` |
+| `apps/mcp` | MCP server (stdio) that exposes the API as tools for AI agents |
+| `scripts/smoke.cjs` | Playwright walk-through of the main screens |
+
+## Setup
+
+Requirements: Node 22+ and PostgreSQL 16.
+
+```bash
+npm install
+# database + roles (once)
+sudo -u postgres psql -c "CREATE ROLE vs_owner LOGIN PASSWORD 'vs' CREATEROLE;"
+sudo -u postgres psql -c "CREATE DATABASE vectorscale OWNER vs_owner;"
+sudo -u postgres psql -c "CREATE DATABASE vectorscale_test OWNER vs_owner;"
+npm run migrate          # creates schema and the restricted vs_app role
+npm run seed -- --reset  # demo agency, two salons, 60 days of history; prints logins and API keys
+npm run dev              # http://localhost:3000
+```
+
+Open:
+
+- Staff app: `http://localhost:3000/app`
+- Demo site: `/glamour-studio`
+- Tap page: `/t/glam`
+- API docs: `/api/v1/openapi.json`
+
+Demo logins:
+
+| Who | Email / password | PIN |
+|---|---|---|
+| VectorScale admin | admin@vectorscale.in / admin1234 | |
+| Salon owner | owner@glamour.in / owner1234 | 1111 |
+| Reception | desk@glamour.in / desk1234 | 2222 |
+| Manager | manager@glamour.in / manager1234 | 3333 |
+
+### Environment variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | `postgres://vs_owner:vs@localhost:5432/vectorscale` | Owner connection (migrations, system jobs) |
+| `APP_DATABASE_URL` | `postgres://vs_app:vs_app@localhost:5432/vectorscale` | Restricted connection used for requests (RLS applies) |
+| `APP_DB_PASSWORD` | `vs_app` | Password given to `vs_app` by `migrate` |
+| `VS_SECRET` | dev value | Signing secret for card/bill/report links. **Set in production.** |
+| `PUBLIC_BASE_URL` | `http://localhost:3000` | e.g. `https://vectorscale.in` |
+| `SHORT_BASE_URL` | = public base | Short domain for tap links |
+| `CNAME_TARGET` | `sites.vectorscale.in` | Shown in custom-domain instructions |
+| `MEDIA_DIR` | `./data/media` | Uploaded images |
+| `PORT` | 3000 | |
+| `JOBS` | on | `off` disables background automations and webhook delivery |
+| `AUTOMATION_INTERVAL_MS` | 300000 | How often automations run |
+
+## Tests
+
+```bash
+npm test            # all automated tests (uses the vectorscale_test database)
+npm run typecheck
+npm run smoke       # Playwright walk-through against a running, seeded server (BASE_URL to override)
+```
+
+The tests cover:
+
+- tenant isolation;
+- pricing order;
+- ledger, billing, bookings and closing;
+- automations (with time travel);
+- campaigns and attribution;
+- sites and templates;
+- bulk operations with rollback;
+- the HTTP API (auth, CSRF, idempotency, dry-run and approvals);
+- the MCP server.
+
+## WhatsApp system integration
+
+The app never sends WhatsApp messages itself. It writes **message requests** to an outbox. VectorScale's WhatsApp system then:
+
+- pulls them with `GET /api/v1/whatsapp/outbox` (which marks them dispatched) and reports back with `POST /api/v1/whatsapp/messages/{id}/status`;
+- or subscribes to the `message.due` webhook (HMAC-signed `x-vs-signature: t=…,v1=…`).
+
+It uses a key of kind `whatsapp` (`vs_wa_…`). The same key gives:
+
+- inbound endpoints: find/create customer, booking request, lead, consent;
+- the read endpoint `/whatsapp/context`: profile, hours, menu, offers, staff.
+
+## AI agents (MCP)
+
+```bash
+VS_API_URL=http://localhost:3000 VS_API_KEY=vs_ak_... npm run mcp
+```
+
+Claude Code / Claude Desktop config:
+
+```json
+{ "mcpServers": { "vectorscale": { "command": "npx", "args": ["tsx", "apps/mcp/src/index.ts"],
+  "cwd": "/path/to/repo", "env": { "VS_API_URL": "http://localhost:3000", "VS_API_KEY": "vs_ak_..." } } } }
+```
+
+See `AGENTS.md` for the rules agents follow.
+
+## Known gaps (MVP build)
+
+- The staff UI is functional but deliberately plain; a full UI pass is next.
+- Uploaded images are stored as-is: no compression and no CDN.
+- Import accepts CSV and phone contacts (VCF). Excel files must be saved as CSV first.
+- Rate limits are in memory and per process. Use Redis or a proxy when running more than one instance.
+- The monthly report is a printable page (use the browser's "Save as PDF"), not a generated PDF file.
+- QR artwork export is PNG/SVG, not PDF.
+- Optional loyalty-point expiry is not implemented.
+- Custom-domain HTTPS certificates must come from the reverse proxy (e.g. Caddy on-demand TLS); the app does the verification and routing.
+- Backups, monitoring and India-region hosting are deployment tasks and are not in this repository.
+- P2/P3 items in the spec (online payments, real-time slot booking, offline billing, client invoicing and so on) are not built.

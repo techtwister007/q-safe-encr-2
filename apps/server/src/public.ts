@@ -134,6 +134,7 @@ export function publicPages() {
     } catch { return c.notFound(); }
   });
 
+  app.get('/llms.txt', (c) => c.text(`# VectorScale OS\n\nAPI for AI agents: ${core.publicBase()}/api/v1/openapi.json (Bearer API key).\nMCP server: npm run mcp (env VS_API_URL, VS_API_KEY). Agent rules: AGENTS.md in the repository.\nRisky actions return 202 and wait for human approval. Use ?dry_run=true before changes.\n`));
   app.get('/robots.txt', (c) => c.text(`User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api\nSitemap: ${core.publicBase()}/sitemap.xml\n`));
   app.get('/sitemap.xml', async (c) => {
     const rows = await core.withTx(core.SYSTEM, (ctx) => core.q(ctx, `SELECT b.slug, s.updated_at FROM businesses b JOIN sites s ON s.business_id = b.id WHERE b.status = 'active' AND s.published_version > 0`));
