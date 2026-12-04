@@ -82,7 +82,7 @@ h1,h2,h3{font-weight:700;letter-spacing:-.015em}
 .addbtn{position:relative;z-index:2;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--grad-deep);color:#fff;border:0;cursor:pointer;box-shadow:0 10px 18px -10px rgb(var(--shadow-rgb)/.7);transition:transform .15s var(--ease)}
 .addbtn::before{content:"";position:absolute;inset:-6px}.addbtn:active{transform:scale(.9)}.addbtn .ic{width:20px;height:20px;stroke-width:2.5}.addbtn .ic.on{display:none}.addbtn[aria-pressed=true]{background:#fff;color:var(--primary-ink);box-shadow:inset 0 0 0 2px var(--primary)}.addbtn[aria-pressed=true] .ic.off{display:none}.addbtn[aria-pressed=true] .ic.on{display:block}
 .cartbar{position:fixed;left:14px;right:14px;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px);z-index:28;max-width:calc(var(--col) - 28px);margin:0 auto;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 18px;border-radius:22px;background:var(--grad-deep);color:#fff;box-shadow:var(--sh-float);animation:rise .3s var(--ease) both}
-.cartbar[hidden]{display:none}.cartbar .sum{flex:1;line-height:1.25;min-width:0}.cartbar .sum b{display:block;font-size:15px}.cartbar .sum span{font-size:12.5px;opacity:.92}
+.cartbar[hidden]{display:none}html.has-cartbar .app{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom) + 96px)}.cartbar .sum{flex:1;line-height:1.25;min-width:0}.cartbar .sum b{display:block;font-size:15px}.cartbar .sum span{font-size:12.5px;opacity:.92}
 .cartbar a.go{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px;border-radius:16px;background:#fff;color:var(--primary-ink);font-weight:700;font-size:14.5px}
 
 /* salon card on the home page */

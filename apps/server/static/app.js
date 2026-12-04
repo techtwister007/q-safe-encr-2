@@ -259,7 +259,7 @@
       $$('[data-cart-options]').forEach(function (a) { var u = new URL(a.getAttribute('href'), location.href); if (c.length) u.searchParams.set('cart', lines().join(',')); else u.searchParams.delete('cart'); a.setAttribute('href', u.pathname + u.search); });
       if (!bar || !cartable) return;
       var total = c.reduce(function (a, x) { return a + (x.price || 0); }, 0);
-      bar.hidden = !c.length;
+      bar.hidden = !c.length; document.documentElement.classList.toggle('has-cartbar', c.length > 0);
       var n = $('[data-cart-count]', bar), t = $('[data-cart-total]', bar), g = $('[data-cart-go]', bar);
       if (n) n.textContent = c.length + (c.length === 1 ? ' service selected' : ' services selected');
       if (t) t.textContent = total ? 'From ' + rupee(total) : 'Ready to book';

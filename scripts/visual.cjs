@@ -50,7 +50,7 @@ const checks = `(() => {
     if (a.contains(b) || b.contains(a)) continue;
     const ox = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), oy = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
     if (ox > 2 && oy > 2) {
-      const fixed = (e) => getComputedStyle(e).position === 'fixed' || !!e.closest('.bottom-nav,.cta-bar,.appbar,.topbar');
+      const fixed = (e) => getComputedStyle(e).position === 'fixed' || !!e.closest('.bottom-nav,.cta-bar,.appbar,.topbar,.cartbar');
       if (fixed(a) !== fixed(b)) continue; // scroll-under of fixed bars is checked separately
       issues.push('overlap: ' + desc(a) + ' x ' + desc(b));
     }
@@ -58,7 +58,7 @@ const checks = `(() => {
   // small tap targets
   for (const [e, r] of rects) if ((r.width < 40 || r.height < (innerWidth < 1024 ? 40 : 24)) && !e.closest('.pill,.hscroll') && !e.matches('.pill,.nm') && e.tagName !== 'INPUT' && !(e.tagName === 'A' && getComputedStyle(e).display === 'inline')) issues.push('tap target ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + desc(e));
   // content hidden under fixed bottom bars at the end of the page
-  const bars = [...document.querySelectorAll('.bottom-nav .tabs,.cta-bar')].filter((e) => vis(e) && getComputedStyle(e.closest('.cta-bar,.bottom-nav')).position === 'fixed');
+  const bars = [...document.querySelectorAll('.bottom-nav .tabs,.cta-bar,.cartbar')].filter((e) => vis(e) && getComputedStyle(e.closest('.cta-bar,.bottom-nav,.cartbar')).position === 'fixed');
   if (bars.length) {
     const top = Math.min(...bars.map((b) => b.getBoundingClientRect().top));
     scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
@@ -116,7 +116,7 @@ const SCREENS = (ctx) => [
   for (let n = 1; n < 20; n++) { const d = new Date(today.getTime() + n * 86400e3); if (d.getUTCDay() === 2) { ctx.closedDay = ymd(d); break; } }
   ctx.holiday = day(9);
   let startIso = null;
-  for (let n = 2; n < 12 && !startIso; n++) { const r = await api(sp, 'GET', `/api/v1/public/${bid}/availability/slots?item_id=${ctx.simple}&date=${day(n)}`); const s = r.json && r.json.slots && r.json.slots[3]; if (s) { startIso = s.start_at; ctx.summaryStart = r.json.slots[9].start_at; } }
+  for (let n = 2; n < 12 && !startIso; n++) { const r = await api(sp, 'GET', `/api/v1/public/${bid}/availability/slots?item_id=${ctx.simple}&date=${day(n)}`); const s = r.json && r.json.slots && r.json.slots.length > 10 && r.json.slots[3]; if (s) { startIso = s.start_at; ctx.summaryStart = r.json.slots[9].start_at; } }
   ctx.start = startIso;
   const bk = await api(sp, 'POST', `/api/v1/public/${bid}/bookings`, { item_id: ctx.simple, start_at: startIso });
   ctx.booking = bk.json.id;
