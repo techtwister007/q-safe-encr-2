@@ -166,3 +166,20 @@ route({ method: 'PUT', path: `${B}/wa/ad-spend`, tag: 'whatsapp-leads', summary:
   body: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), source: z.string().min(1).max(80), spend_paise: z.number().int().min(0) }), handler: ({ ctx, bid, body }) => wa.setAdSpend(ctx, bid, body) });
 route({ method: 'GET', path: `${B}/wa/leads/reactivation`, tag: 'whatsapp-leads', summary: 'Lost leads with marketing consent, for a reactivation campaign', mcp: 'wa_lead_reactivation',
   query: z.object({ days: z.coerce.number().int().min(1).max(365).optional() }), handler: ({ ctx, bid, query }) => wa.reactivationCandidates(ctx, bid, query.days) });
+
+// ───────── Retention, referral, waitlist, salon-side messages (spec §9, §17, §23, §24) ─────────
+route({ method: 'POST', path: `${B}/wa/personal-codes`, tag: 'whatsapp-retention', summary: 'Create a one-use personal code for one customer (minimum bill always applied and stated)', mcp: 'wa_create_personal_code',
+  body: z.object({ customer_id: zId, purpose: z.enum(['birthday', 'anniversary', 'win_back', 'welcome', 'referral', 'recovery', 'off_peak', 'other']), kind: z.enum(['flat', 'percent']), value: z.number().int().positive(), min_bill_paise: z.number().int().min(0).optional(), valid_days: z.number().int().min(1).max(365) }),
+  handler: ({ ctx, bid, body }) => { core.requirePerm(ctx, bid, 'campaigns.write'); if (body.kind === 'percent' && body.value > 50) throw core.badRequest('At most 50% off'); return wa.createPersonalCode(ctx, bid, body); } });
+route({ method: 'GET', path: `${B}/wa/referrals`, tag: 'whatsapp-retention', summary: 'Referrals: pending, rewarded and void (with reason)', mcp: 'wa_list_referrals',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'customers.read'); return core.q(ctx, `SELECT r.*, a.name AS referrer, b.name AS friend FROM referrals r JOIN customers a ON a.id = r.referrer_id JOIN customers b ON b.id = r.friend_id WHERE r.business_id = $1 ORDER BY r.created_at DESC LIMIT 300`, [bid]); } });
+route({ method: 'GET', path: `${B}/customers/:cid/referral-code`, tag: 'whatsapp-retention', summary: 'The customer\'s referral code (created on first use)', mcp: 'wa_referral_code',
+  handler: async ({ ctx, bid, params }) => { core.requirePerm(ctx, bid, 'customers.read'); return { code: await wa.referralCode(ctx, bid, params.cid) }; } });
+route({ method: 'GET', path: `${B}/wa/waitlist`, tag: 'whatsapp-retention', summary: 'Waitlist: customers waiting for an earlier slot', mcp: 'wa_list_waitlist',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'bookings.read'); return core.q(ctx, `SELECT w.*, c.name, i.name AS service FROM waitlist w JOIN customers c ON c.id = w.customer_id JOIN catalogue_items i ON i.id = w.item_id WHERE w.business_id = $1 AND w.status IN ('waiting','offered') ORDER BY w.created_at`, [bid]); } });
+route({ method: 'POST', path: `${B}/wa/running-late`, tag: 'whatsapp-retention', summary: 'Tell the next customers the salon (or one stylist) is running late', mcp: 'wa_running_late',
+  body: z.object({ minutes: z.number().int().min(5).max(180), staff_id: zId.nullable().optional(), hours_ahead: z.number().min(0.5).max(6).optional() }), handler: ({ ctx, bid, body }) => wa.salonRunningLate(ctx, bid, body) });
+route({ method: 'POST', path: `${B}/wa/disruption`, tag: 'whatsapp-retention', summary: 'Stylist on leave or salon closed on a day: affected customers get keep-the-time / reschedule options', mcp: 'wa_disruption',
+  body: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), staff_id: zId.nullable().optional(), closure: z.boolean().optional(), reason: z.string().max(120).nullable().optional() }), handler: ({ ctx, bid, body }) => wa.salonDisruption(ctx, bid, body) });
+route({ method: 'POST', path: `${B}/wa/journeys/run`, tag: 'whatsapp-retention', summary: 'Run the lifecycle journeys for this salon now (normally hourly)', mcp: 'wa_run_journeys',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'campaigns.write'); return wa.runJourneys(ctx, bid); } });

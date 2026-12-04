@@ -9,6 +9,7 @@ import { pumpOutbox } from './outbox.ts';
 import { fakeWa, type InboundEvent } from './providers/index.ts';
 import { pollStatuses, processQueue } from './send.ts';
 import { alertUnanswered } from './inbox.ts';
+import { runJourneys } from './retention.ts';
 import { leadSlaAlerts, runLeadSequences } from './leads.ts';
 import { nudgeAbandoned } from './bot.ts';
 import { expireProposals } from './ai.ts';
@@ -53,6 +54,7 @@ registerEngineJob('abandoned_bookings', 5 * 60_000, (now) => withTx(SYSTEM, (ctx
 registerEngineJob('ai_proposals', 60_000, (now) => withTx(SYSTEM, (ctx) => expireProposals(ctx), { now }));
 registerEngineJob('lead_sequences', 60_000, (now) => withTx(SYSTEM, (ctx) => runLeadSequences(ctx), { now }));
 registerEngineJob('lead_sla', 10 * 60_000, (now) => withTx(SYSTEM, (ctx) => leadSlaAlerts(ctx), { now }));
+registerEngineJob('journeys', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => runJourneys(ctx), { now }));
 registerEngineJob('stop_scope', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => expireStopScopes(ctx), { now }));
 
 let timer: NodeJS.Timeout | null = null;

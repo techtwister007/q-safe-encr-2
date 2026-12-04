@@ -124,9 +124,10 @@ export async function autoBookAllowed(ctx: Ctx, bid: string, customerId: string,
  * Book from chat. mode 'auto' confirms (core sends the confirmation); 'propose' holds the slot 15 minutes as a
  * request in the inbox for reception to confirm with one tap; 'off' never books (caller hands over).
  */
-export async function bookFromChat(ctx: Ctx, conv: Conversation, input: { item_id: string; variant_id?: string | null; start_at: string; staff_id?: string | null; mode: 'auto' | 'propose'; source: 'whatsapp' | 'ai'; notes?: string | null }) {
+export async function bookFromChat(ctx: Ctx, conv: Conversation, input: { customer_id?: string | null; item_id: string; variant_id?: string | null; start_at: string; staff_id?: string | null; mode: 'auto' | 'propose'; source: 'whatsapp' | 'ai'; notes?: string | null }) {
   const bid = conv.business_id;
-  const cid = await ensureCustomer(ctx, bid, conv);
+  const family = input.customer_id ? await one(ctx, 'SELECT id FROM customers WHERE id = $1 AND business_id = $2 AND phone = $3', [input.customer_id, bid, conv.phone]) : null;
+  const cid = family?.id ?? await ensureCustomer(ctx, bid, conv);
   const pack = await salonPack(ctx, bid);
   let mode = input.mode;
   if (pack.force_booking_mode === 'propose') mode = 'propose';
@@ -139,6 +140,8 @@ export async function bookFromChat(ctx: Ctx, conv: Conversation, input: { item_i
     await q(ctx, `INSERT INTO wa.ai_proposals (business_id, conversation_id, booking_id, expires_at, created_at) VALUES ($1,$2,$3,$4,$5)`, [bid, conv.id, b.id, new Date(ctx.now.getTime() + 15 * 60_000), ctx.now]);
     await q(ctx, `UPDATE wa.conversations SET labels = array_append(array_remove(labels, 'proposal'), 'proposal') WHERE id = $1`, [conv.id]);
   }
+  const { maybeAskAdvance } = await import('./retention.ts');
+  await maybeAskAdvance(ctx, conv, b.id);
   return { booking: b, mode };
 }
 

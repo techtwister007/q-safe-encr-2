@@ -31,6 +31,9 @@ export async function marketingGuard(ctx: Ctx, m: { id: string; business_id: str
   const restDays = Number(f['whatsapp.rest_days'] ?? 30);
   const repliedSince = conv.last_inbound_at && lastN?.last && new Date(conv.last_inbound_at) > new Date(lastN.last);
   if (lastN && lastN.total >= n && lastN.unread >= n && !repliedSince && lastN.last && ctx.now.getTime() - new Date(lastN.last).getTime() < restDays * 86400000) return { code: 'rested', message: `Ignored the last ${n} marketing messages: rested for ${restDays} days` };
+  // dormant: no paid marketing except the yearly festival / birthday message (spec §17 Stage 6)
+  const type = (await one<{ type: string | null }>(ctx, 'SELECT type FROM wa.messages WHERE id = $1', [m.id]))?.type ?? '';
+  if (conv.customer_id && !inWindow && !['festival_wish', 'birthday_wish', 'anniversary_wish'].includes(type) && await isDormant(ctx, m.business_id, conv.customer_id)) return { code: 'dormant', message: 'Dormant customer: paid marketing stopped' };
   // budget: monthly marketing spend cap per salon
   const cap = Number(f['whatsapp.budget_monthly_paise'] ?? 0);
   if (cap > 0 && !inWindow) {

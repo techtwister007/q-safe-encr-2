@@ -47,6 +47,8 @@ export interface PricingContext {
     offer_min_order_paise?: number;
     /** An offer never takes more than this % of the bill it applies to. */
     offer_max_percent?: number;
+    /** Points can pay at most this % of a bill (loyalty is never a free service either). */
+    points_max_percent?: number;
   };
 }
 
@@ -241,8 +243,9 @@ export function priceBill(input: BillInput, c: PricingContext): PricedBill {
     if (s.loyalty.type !== 'percent') throw badRequest('This salon uses visit stamps, not points');
     if (input.redeem_points > s.points_balance) throw badRequest(`Only ${s.points_balance} points available`);
     if (input.redeem_points < s.loyalty.min_redeem_points) throw badRequest(`Minimum ${s.loyalty.min_redeem_points} points to redeem`);
-    const maxPoints = Math.floor(afterManual / s.loyalty.point_value_paise);
+    const maxPoints = Math.floor(Math.floor((afterManual * Math.min(100, Math.max(0, s.points_max_percent ?? 100))) / 100) / s.loyalty.point_value_paise);
     pointsRedeemed = Math.min(input.redeem_points, maxPoints);
+    if (pointsRedeemed < input.redeem_points && (s.points_max_percent ?? 100) < 100) warnings.push(`Points can pay at most ${s.points_max_percent}% of this bill`);
     pointsValue = pointsRedeemed * s.loyalty.point_value_paise;
   }
   if (s.loyalty_enabled && input.redeem_stamps) {

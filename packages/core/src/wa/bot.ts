@@ -124,11 +124,11 @@ export async function rollbackFlow(ctx: Ctx, bid: string, version: number) {
 
 /* ───────────────────────── Sessions ───────────────────────── */
 
-interface Session { conversation_id: string; node: string | null; vars: any; updated_at: Date; nudges: number; ended_at: Date | null }
-async function getSession(ctx: Ctx, conv: Conversation): Promise<Session | null> {
+export interface Session { conversation_id: string; node: string | null; vars: any; updated_at: Date; nudges: number; ended_at: Date | null }
+export async function getSession(ctx: Ctx, conv: Conversation): Promise<Session | null> {
   return one<Session>(ctx, 'SELECT * FROM wa.bot_sessions WHERE conversation_id = $1 AND ended_at IS NULL', [conv.id]);
 }
-async function setSession(ctx: Ctx, conv: Conversation, node: string | null, vars: Record<string, unknown> = {}, opts: { replaceVars?: boolean } = {}) {
+export async function setSession(ctx: Ctx, conv: Conversation, node: string | null, vars: Record<string, unknown> = {}, opts: { replaceVars?: boolean } = {}) {
   await q(ctx, `INSERT INTO wa.bot_sessions (conversation_id, business_id, node, vars, path, updated_at, started_at, nudges) VALUES ($1,$2,$3,$4,ARRAY[$3]::text[],$5,$5,0)
     ON CONFLICT (conversation_id) DO UPDATE SET node = $3, vars = CASE WHEN $6 THEN $4 ELSE wa.bot_sessions.vars || $4 END, path = (wa.bot_sessions.path || ARRAY[$3]::text[])[greatest(1, array_length(wa.bot_sessions.path, 1) - 30):],
       updated_at = $5, ended_at = NULL, nudges = CASE WHEN $3 LIKE 'book.%' THEN wa.bot_sessions.nudges ELSE 0 END`,
@@ -166,6 +166,14 @@ type ActionFn = (x: ActionContext) => Promise<unknown>;
 const actions = new Map<string, ActionFn>();
 /** Later build steps (reviews, waitlist, referral, approvals…) add their button actions here. */
 export function registerAction(name: string, fn: ActionFn) { actions.set(name, fn); }
+type NodeFn = (ctx: Ctx, conv: Conversation, session: Session, a: InboundContext) => Promise<boolean>;
+const nodeHandlers: [string, NodeFn][] = [];
+/** Session nodes owned by other modules (e.g. 'review.' waiting for "what went wrong"); they work in Mode A too. */
+export function registerNodeHandler(prefix: string, fn: NodeFn) { nodeHandlers.push([prefix, fn]); }
+/** Hooks that may take a message before the bot (e.g. the owner answering an approval). Return true when handled. */
+type PreFn = (a: InboundContext) => Promise<boolean>;
+const preHandlers: PreFn[] = [];
+export function registerPreHandler(fn: PreFn) { preHandlers.push(fn); }
 
 const TITLE_TO_ACTION = new Map(Object.values(BTN).map((b) => [b.title.toLowerCase(), b.id.slice(4)]));
 
@@ -190,8 +198,14 @@ export async function onCustomerMessage(a: InboundContext) {
   const mode = a.number.mode;
   const login = a.text.match(LOGIN_RE);
   if (login) { await handleLoginMessage(ctx, conv, login[1]); return; }
+  for (const pre of preHandlers) if (await pre(a)) return;
   const act = await resolveAction(ctx, a);
   if (act && actions.has(act.action)) { await actions.get(act.action)!({ ctx, conv, a, ref: act.ref, mode }); return; }
+  {
+    const s0 = await getSession(ctx, conv);
+    const h = s0?.node ? nodeHandlers.find(([p]) => s0.node!.startsWith(p)) : null;
+    if (s0 && h && ctx.now.getTime() - new Date(s0.updated_at).getTime() < 24 * 3600_000 && await h[1](ctx, conv, s0, a)) return;
+  }
   if (mode === 'A') return serviceReplies(a);
   // a person is handling this chat
   if (conv.bot_paused_until && new Date(conv.bot_paused_until) > ctx.now) return;
@@ -218,6 +232,11 @@ export async function onCustomerMessage(a: InboundContext) {
     if (ref) await q(ctx, `UPDATE wa.conversations SET source = coalesce(source, $2) WHERE id = $1`, [conv.id, `ref:${ref.toLowerCase()}`]);
     conv.source = conv.source ?? (ref ? `ref:${ref.toLowerCase()}` : null);
     await leadFromChat(ctx, conv, { interest: null, notes: a.text.slice(0, 300) });
+    if (ref?.toLowerCase().startsWith('ref-')) {
+      const { attachReferral } = await import('./retention.ts');
+      await attachReferral(ctx, conv, ref.slice(4));
+      return;
+    }
   }
   const session = await getSession(ctx, conv);
   const fresh = session && ctx.now.getTime() - new Date(session.updated_at).getTime() < SESSION_IDLE_MS;
@@ -339,6 +358,11 @@ async function startBooking(ctx: Ctx, conv: Conversation, preset: { item_id?: st
   const pack = await salonPack(ctx, bid);
   if (pack.enquiry_first) return startQuestions(ctx, conv, 'bridal');
   if (preset.item_id) return askStaffOrDate(ctx, conv, { item_id: preset.item_id, reschedule_id: preset.reschedule_id ?? null });
+  // family on one phone (spec §17): several profiles share the number; ask who the booking is for
+  if (!preset.reschedule_id && !(preset as any).for_chosen) {
+    const fam = await q(ctx, `SELECT id, name FROM customers WHERE business_id = $1 AND phone = $2 AND merged_into IS NULL ORDER BY created_at`, [bid, conv.phone]);
+    if (fam.length > 1) return choose(ctx, conv, 'Who is this booking for?', [...fam.map((c) => ({ id: c.id, title: c.name })), { id: 'new', title: 'Someone else' }], 'book.for');
+  }
   const cats = await categoriesWithItems(ctx, bid);
   if (!cats.length) return text(ctx, conv, 'Our online menu is being set up. A team member will help you book.');
   if (cats.length === 1) return chooseService(ctx, conv, cats[0].name);
@@ -403,7 +427,7 @@ async function finishBooking(ctx: Ctx, conv: Conversation, vars: any) {
     }
     const f = await flags(ctx, conv.business_id);
     // the customer chose an exact slot themselves: like the app, confirmed unless the salon requires staff confirmation
-    const r = await bookFromChat(ctx, conv, { item_id: vars.item_id, variant_id: vars.variant_id ?? null, start_at: vars.start_at, staff_id: vars.staff_id ?? null, mode: f['booking.online_auto_confirm'] === false ? 'propose' : 'auto', source: 'whatsapp' });
+    const r = await bookFromChat(ctx, conv, { customer_id: vars.for_customer_id ?? null, item_id: vars.item_id, variant_id: vars.variant_id ?? null, start_at: vars.start_at, staff_id: vars.staff_id ?? null, mode: f['booking.online_auto_confirm'] === false ? 'propose' : 'auto', source: 'whatsapp' });
     await setSession(ctx, conv, 'idle', {}, { replaceVars: true });
     if (r.mode === 'propose') await text(ctx, conv, 'Thank you! We\'re confirming your slot and will message you in a few minutes.');
   } catch (e) {
@@ -493,6 +517,21 @@ async function continueSession(ctx: Ctx, conv: Conversation, session: Session, a
       await setSession(ctx, conv, 'prices.shown', { category: opt.id });
       await say(ctx, conv, { kind: 'buttons', body: await pricesText(ctx, conv.business_id, opt.id), buttons: [{ id: `act:book_category:${opt.id}`, title: 'Book one' }, BTN.offers, BTN.menu] });
       return true;
+    }
+    case 'book.for': {
+      if (!opt) return false;
+      if (opt.id === 'new') { await setSession(ctx, conv, 'book.for_name', { options: [] }); await text(ctx, conv, 'What is their name?'); return true; }
+      await setSession(ctx, conv, 'idle', { for_customer_id: opt.id }, { replaceVars: true });
+      await startBooking(ctx, conv, { for_chosen: true } as any); return true;
+    }
+    case 'book.for_name': {
+      const name = a.text.trim().slice(0, 60);
+      if (name.length < 2) return false;
+      const main = await one(ctx, `SELECT id FROM customers WHERE business_id = $1 AND phone = $2 AND merged_into IS NULL ORDER BY created_at LIMIT 1`, [conv.business_id, conv.phone]);
+      const { createCustomer } = await import('../services/customers.ts');
+      const c = await createCustomer(ctx, conv.business_id, { name, phone: conv.phone, family_of: main?.id ?? null, source: 'whatsapp', force: true } as any);
+      await setSession(ctx, conv, 'idle', { for_customer_id: c.id }, { replaceVars: true });
+      await startBooking(ctx, conv, { for_chosen: true } as any); return true;
     }
     case 'book.category': if (!opt) return false; await chooseService(ctx, conv, opt.id); return true;
     case 'book.service': {
@@ -609,6 +648,15 @@ registerAction('resume_booking', async ({ ctx, conv }) => {
   return finishBooking(ctx, conv, { ...p, reschedule_id: s?.vars?.reschedule_id ?? null });
 });
 registerAction('restart_booking', async ({ ctx, conv }) => startBooking(ctx, conv));
+registerAction('waitlist', async ({ ctx, conv }) => {
+  const s = await getSession(ctx, conv);
+  const v = s?.vars ?? {};
+  if (!v.item_id || !v.waitlist_date) return startBooking(ctx, conv);
+  const { joinWaitlist } = await import('./retention.ts');
+  await joinWaitlist(ctx, conv, { item_id: v.item_id, variant_id: v.variant_id ?? null, date: v.waitlist_date, customer_id: v.for_customer_id ?? null });
+  await setSession(ctx, conv, 'idle', {}, { replaceVars: true });
+  await text(ctx, conv, 'Done! We\'ll message you here as soon as a slot opens up.');
+});
 
 /** Catalogue order (Mode B): becomes a booking request / purchase intent, paid at the salon (spec §7). */
 async function catalogueOrder(a: InboundContext) {
