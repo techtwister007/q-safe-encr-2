@@ -1,6 +1,6 @@
 # VectorScale WhatsApp Engine: requirements
 
-Status: **draft for review by the VectorScale owner**. When it's agreed, a dedicated session builds it.
+Status: **revision 2** (owner's decisions applied; customer lifecycle and gap review added in §17–§21). When it's agreed, a dedicated session builds it.
 
 This is the "WhatsApp system" that `docs/FINAL_SPEC.md` keeps outside the core app. It covers:
 
@@ -355,16 +355,47 @@ Also:
   - **4–5** → Google review link (tracked), then a referral invite;
   - **1–3** → "What went wrong?" (free text), which opens a complaint in core and alerts the owner. **Never** ask unhappy customers for a public review.
 
-### 6.8 AI understanding (switchable per salon; recommended on)
-- Uses Claude to understand free text and Hinglish ("kal shaam 5 baje haircut ho jayega?") and map it to intents and fields (service, date, time).
-- Also answers general questions **grounded only in that salon's data**: menu, hours, FAQ, offers.
+### 6.8 AI assistant (the "AI receptionist"): on by default, switchable per salon
+- **LLM provider: Grok (xAI API)**, behind an `LLMProvider` adapter so the model or provider can change without code changes. A fake LLM is used in tests.
+- **The AI replies to customers directly** for:
+  - basic enquiries: services, prices, hours, location, offers, FAQ, my card/points, my appointments;
+  - **bookings, reschedules and cancellations.**
+- It understands free text and Hinglish ("kal shaam 5 baje haircut ho jayega?"), multi-turn context and corrections ("no, make it Sunday").
+- **Tools, not knowledge.** The model never states a price, slot, balance or policy from memory. It calls tools that hit core:
+  - `get_menu`, `get_offers`, `get_hours`;
+  - `find_slots`, `create_booking`, `reschedule`, `cancel`;
+  - `get_card`;
+  - `create_lead`, `handover`.
+
+  The reply is composed from tool results.
+- **AI booking mode** (setting per salon):
+
+  | Mode | Behaviour |
+  |---|---|
+  | `auto` | AI books directly within rules. |
+  | `propose` | AI holds the slot for 15 minutes and posts it to the receptionist's inbox. The customer is told "We're confirming your slot". The receptionist confirms with **one tap** and the customer gets the confirmation. If nobody confirms within 15 minutes during opening hours: escalate to the owner, or auto-confirm (setting). |
+  | `off` | AI collects the details and hands over to a human. |
+
+- **Rules for `auto` mode** (editable). The AI only books:
+  - standard services, never bridal or group;
+  - customers without 2+ no-shows;
+  - within the booking horizon.
+
+  Anything else falls back to `propose`.
+- **Always handed to a human (never answered by AI):**
+  - complaints and angry tone;
+  - refunds or money disputes;
+  - discount bargaining;
+  - skin, allergy or medical questions;
+  - VIP-flagged customers (owner setting);
+  - anything the AI is unsure about.
 - **Guardrails:**
-  - never invent prices or availability: always call core;
-  - low confidence → buttons or human handover;
-  - no medical or beauty claims beyond salon content;
-  - a per-salon monthly AI cost cap;
-  - every AI reply logged.
-- When the switch is off, the bot uses keywords and buttons only.
+  - a per-salon monthly AI cost cap, falling back to buttons-only when reached;
+  - phone numbers masked before text goes to the LLM, with only the needed context sent;
+  - every AI reply logged with the tools it used;
+  - an "AI" label on AI replies in the inbox;
+  - the salon's privacy notice mentions AI processing.
+- **Quality loop:** conversations handed over or rated badly are queued for review. Fixes become FAQ entries or flow changes, which Claude Code can apply through MCP.
 
 ### 6.9 Mode A "service replies"
 Mode A has no full bot, but customers still reply to the shared number.
@@ -456,7 +487,7 @@ Core decides **when** each journey is due. The engine decides **how**: free-form
 
 ### 9.2 Referral programme (core addition)
 - A unique referral code and link per customer, shareable on WhatsApp in one tap.
-- Rewards are configured per salon (e.g. ₹200 credit to both, or points).
+- Rewards: **default ₹200 credit to both** referrer and friend. A platform default can be overridden per salon at any time (amount, credit or points, minimum bill).
 - Paid when the friend completes their first paid visit.
 - Anti-abuse: same phone or family members don't count; a monthly cap.
 - Tracked in the growth report as "new customers from referrals".
@@ -471,7 +502,12 @@ Core decides **when** each journey is due. The engine decides **how**: free-form
 - **Throttled sending** within limits and quiet hours, highest-value recipients first.
 
 ### 9.4 Proving uplift
-- **Hold-out group:** each campaign and journey keeps a small random hold-out (default 10%) that isn't messaged.
+- **Hold-out group (decided):**
+  - **10%** of eligible customers for **marketing** journeys and campaigns (revisit, win-back, birthday, membership upsell, campaigns);
+  - **never** for transactional or service messages (confirmations, reminders, bills, OTPs);
+  - customers are re-drawn every quarter, so nobody is permanently left out;
+  - small salons don't have enough customers for a reliable figure of their own, so the report shows that salon's uplift when the sample is large enough, otherwise the **network-wide uplift** for that journey applied to the salon's volume (labelled as an estimate);
+  - salons can switch hold-outs off (then no uplift figure).
 - **Incremental revenue** = visits/revenue of messaged customers − hold-out, in the attribution window. This is what the monthly report shows as revenue VectorScale caused, not just revenue that happened.
 - **A/B tests** of template variants (wording, offer vs no offer, send time). Winners are chosen on bookings, not reads.
 
@@ -514,7 +550,11 @@ Core decides **when** each journey is due. The engine decides **how**: free-form
   - Transactional and promotional consent are tracked separately if the salon wants.
 - Nothing promotional to anyone without opt-in, **ever**, including from the AI agent.
 - **DPDP:**
-  - chat retention period per salon (default 12 months);
+  - **retention (decided):**
+    - message text kept **18 months**, long enough to cover yearly events (last Diwali, last birthday, wedding anniversaries) and two revisit cycles;
+    - media (photos, voice notes) kept **6 months**;
+    - consent records kept as long as the customer exists, plus 3 years (proof of opt-in);
+    - aggregated metrics kept indefinitely;
   - export and delete a customer's chats on request;
   - data stored in India;
   - media stored privately with signed URLs;
@@ -613,11 +653,341 @@ Core decides **when** each journey is due. The engine decides **how**: free-form
 
 ---
 
-## 16. Decisions needed from the owner
-1. **ChatSync API docs/access** (URL or exported docs; sandbox number). Is there one API key per client number, or a partner API across clients?
-2. **Mode A number:** which number and display name; is it also connected through ChatSync?
-3. **AI understanding (Claude) in the bot:** on by default, with a per-salon monthly cost cap?
-4. **Referral reward default** (e.g. ₹200 to both), set per salon.
-5. **Hold-out size** (default 10%) and whether salons may switch it off.
-6. **Should the AI agent ever reply to customers directly** (default off; drafts only)?
-7. **Chat retention period** (default 12 months).
+## 16. Owner decisions (revision 2)
+| # | Topic | Decision |
+|---|---|---|
+| 1 | ChatSync access | **Pending:** the owner will share the docs and API access. The build starts with the fake provider and adapter interface, and plugs ChatSync in when access arrives. |
+| 2 | Mode A number | **Pending:** the number isn't taken yet. Everything is built and tested with the fake provider meanwhile. |
+| 3 | Chatbot AI | **Grok (xAI API)** via the `LLMProvider` adapter (§6.8) |
+| 4 | Referral reward | **₹200 to both**, changeable platform-wide and per salon |
+| 5 | Hold-out | 10% on marketing only, quarterly re-draw, network-pooled estimate for small salons (§9.4) |
+| 6 | Switch-offs | **Every layered feature can be switched off per salon** (journeys, campaigns, AI, referral, waitlist, catalogue, hold-out, after-hours replies…) |
+| 7 | AI replying to customers | **Yes**, for basic enquiries and bookings, with booking mode `auto` / `propose` / `off` (§6.8) |
+| 8 | Chat retention | 18 months text, 6 months media (§11) |
+| 9 | Who operates the platform | **The owner's Claude Code** does the work an operations employee would do, through the API and MCP (§20) |
+
+
+---
+
+## 17. The customer lifecycle on WhatsApp, end to end
+
+Each stage lists what the customer experiences, what the system does, what staff do and the cost profile. 💰 marks a paid template; **free** means a free-form reply inside an open service window or a customer-initiated chat.
+
+### Stage 1: Stranger → first contact (acquisition)
+- **Entry points** (each carries a source code, so every customer and lead has a known origin):
+  - Instagram/Facebook click-to-WhatsApp ads (free window, ad id captured);
+  - Instagram bio link;
+  - the "Chat on WhatsApp" link on the Google Business Profile;
+  - website and app;
+  - shop-front QR ("Scan for today's prices & offers");
+  - counter NFC/QR;
+  - referral links;
+  - stylist links (§19.2);
+  - gift vouchers (§19.3);
+  - bridal-party invites (§19.4).
+- **The customer opens a pre-filled chat** ("Hi Glamour Studio (ref:ig-ad-diwali)") and sends it. Because they started the chat, **every reply for the next 24 hours is free**.
+- **The bot or AI answers in seconds:**
+  - greeting with the salon name;
+  - recognises new vs returning customers (from the phone number);
+  - new: asks for a name, then "What are you looking for?" (list), then answers prices and offers, then offers slots.
+- **Lead created** in core with the source.
+  - No booking within the window → the lead follow-up sequence (§8). Its first two steps are free (inside the window).
+  - High-value interest (bridal, group, packages over ₹10k) → **instant alert to the owner** and a callback task for the receptionist.
+
+### Stage 2: Booking and before the visit
+- Booking via the AI or bot (§6.3, §6.8), the website/app, the counter or a phone call (receptionist).
+- **Confirmation, sent as one message** (cost: one message, not three):
+  - date, time and stylist;
+  - address with a map link;
+  - service prep notes;
+  - "Add to calendar";
+  - a **save-contact card** (vCard) on the first booking, so the salon is saved in the customer's phone. This builds trust, cuts block rates and brings the business name into their contacts.
+- **Service prep messages** (per service, editable), e.g.:
+  - hair colour: a **patch-test reminder 48h before** (safety and fewer complaints);
+  - facial: no waxing 24h before;
+  - bridal: the trial-to-wedding timeline.
+- **Reminder:** one smart reminder (§21): 24h before, or 3h before for same-day or next-morning bookings, with **Confirm / Reschedule / Cancel / Running late** buttons. A button tap reopens a free window.
+- **Unconfirmed 3h before** → the receptionist's call list (no extra paid message).
+- **High-value or no-show-prone bookings** (bridal; 2+ past no-shows) → **advance payment by UPI link** (UPI deep link with the amount; the receptionist marks it received, no gateway needed) or a confirmation call.
+- **Salon-side changes:**
+  - stylist on leave → affected customers get "Sana is unavailable; keep the time with Ravi, or pick another slot?" with buttons;
+  - unplanned closure → bulk reschedule message;
+  - **salon running late** → "Running 20 minutes late, sorry!" to the next customers (cuts walk-outs).
+
+### Stage 3: Visit and checkout
+- **Arrival:** the receptionist marks the customer arrived (counter app). No message, to save cost.
+- **Walk-in customers new to the system** are the biggest untapped asset. At billing the receptionist asks "Bill on WhatsApp?" → phone captured → **marketing opt-in asked with clear wording** (core consent). One question at the counter builds the salon's marketing list over months.
+- **Digital bill** (utility), designed to **invite a tap**:
+  - bill total and points earned;
+  - balance left;
+  - buttons: "Rate your visit" (1–5) and "Book next visit".
+
+  Any tap opens a free window for everything that follows in Stage 4.
+
+### Stage 4: After the visit (the 24 hours that decide repeat business)
+Inside the window opened by the bill tap or rating, all **free**:
+- **Rating 4–5:**
+  1. Google review link;
+  2. 2 hours later, a referral invite ("Gift a friend ₹200 off; you get ₹200 too");
+  3. **"Your look" photo** if one was taken with consent (§19.6), ready to share on Instagram with the salon tag.
+- **Rating 1–3:**
+  - private "What went wrong?";
+  - complaint opened, owner alerted;
+  - recovery offer at the owner's discretion (free touch-up / credit);
+  - 7 days later: "Did we make it right?"
+- **Rebook prompt:** "Your next {{service}} is due around {{date}}: same time with {{stylist}}?" with one-tap booking.
+- **Aftercare tips** for the service (colour care, post-facial care): useful, and it builds expertise.
+- **Retail upsell:** if a product suits the service, it's offered; pick-up on the next visit.
+
+### Stage 5: Between visits (retention)
+- **Revisit reminder** at the service interval:
+  - suggests the customer's **usual day, time and stylist** ("Saturday 11am with Sana, as usual?");
+  - one tap books it.
+
+  This is the single biggest driver of repeat orders.
+- **Stored-value journeys:** low balance, unused sessions, expiry, renewal, each with an action button.
+- **Loyalty milestones** and **membership upsell** for frequent visitors, showing their actual savings.
+- **Retail replenishment:** a product bought 45 days ago → "Running low? We'll keep one ready for you".
+- **Birthday and anniversary** with a code valid 7 days. Birthdays are collected gradually ("Tell us your birthday for a gift" after the 2nd visit).
+- **Events:** wedding season, festivals (Karva Chauth, Diwali, Eid…), **targeted only at customers who match** (e.g. a festival look for women who did makeup or mehendi last year).
+
+### Stage 6: Lapsing → win-back → dormant
+- **Due + 7 days** with no booking → a gentle second nudge.
+- **60 days** → personalised win-back (last service, favourite stylist, small offer if the salon allows).
+- **90 days** → "We miss you: anything we could do better?" with reason buttons:
+  - moved away;
+  - price;
+  - service;
+  - found another salon;
+  - just busy.
+
+  The answers feed the owner's report.
+- **Dormant** (no reads in the last 3 marketing messages, or 180 days inactive) → **stop paid marketing**. Only a yearly festival or birthday message, until the customer comes back or writes in. This saves cost and protects the number.
+
+### Stage 7: Opt-out, return, deletion
+- STOP → opt-out in seconds, with a confirmation that only transactional messages will continue.
+- START → opt back in.
+- A customer writing in again after months → recognised, history available, journeys resume.
+- "Delete my data" → a request in the owner's queue, completed through core's export/delete.
+
+### Special journeys
+- **Bridal** (highest value):
+  1. enquiry form;
+  2. owner alert;
+  3. trial booking with advance;
+  4. countdown messages (trial, final fitting, D-day timeline);
+  5. **bridal party capture**: "Booking for bridesmaids or family too?" → each becomes a lead (§19.4);
+  6. post-wedding photo share;
+  7. a 1st-anniversary offer.
+- **Family on one phone** (common in India): one WhatsApp number can hold several profiles (mother, daughter). The bot asks "Booking for you or a family member?" and keeps separate histories, points and preferences under the shared phone. *Core change: allow several customer profiles per phone within a family.*
+- **Group bookings** (kitty parties, office events): group size, preferred time, one lead → the owner proposes a package.
+
+---
+
+## 18. Every stakeholder's view (what each needs and gets)
+
+| Stakeholder | Needs | Gets |
+|---|---|---|
+| **Customer** | Quick answers at any hour, booking in under a minute, no spam, privacy, feeling remembered | AI/bot replies in seconds, one-tap rebooking with their usual slot, reminders with buttons, the card and points in chat, a STOP that works, relevant offers only |
+| **Receptionist** | One place for all chats; no double replies with the owner's phone; quick confirmations; clear to-do list | Inbox tab with assignment and a **"someone is replying" lock**; AI-proposed bookings confirmed in one tap; call list (unconfirmed, no-show risk, hot leads); saved replies; the customer panel for upselling at the counter |
+| **Stylist** | Their day's schedule, their own regular clients | Morning schedule as an app notification (not WhatsApp, to save cost); a personal booking link; credit for bookings from their link (§19.2); rating feedback |
+| **Salon owner** | Growth, control and peace of mind without learning software | A daily WhatsApp summary; instant alerts (hot leads, complaints, unanswered chats); **approvals by WhatsApp buttons** (§19.8); a weekly growth digest with one suggested action (§19.7); an AI owner-assistant on WhatsApp ("How much did we make this week?") (§19.9); switches to turn any feature off |
+| **VectorScale admin (you) + Claude Code** | Run 100+ salons without hiring operations staff | An **operations queue** and MCP tools for everything (§20): onboarding, templates, settings, flows, campaigns, reports, health; network-wide insights; bulk roll-out of what works |
+| **Meta / ChatSync** | Policy compliance, healthy numbers | Opt-in proof, opt-out honoured, frequency limits, quality monitoring, correct template categories |
+
+---
+
+## 19. Gaps found in the first draft, and new growth features
+
+### 19.1 Gaps now covered
+| Gap | Fix |
+|---|---|
+| Walk-in customers never captured | "Bill on WhatsApp?" with opt-in at the counter, plus a first-visit welcome with the save-contact card (§17 Stage 3) |
+| Receptionist and owner replying to the same chat at once (coexistence) | "Someone is replying" lock and assignment; echoes from the phone shown live |
+| One phone, several family members | Several profiles per phone; "for you or family?" in the bot (§17 Special journeys) |
+| Salon-side disruptions | Stylist leave, closures and running-late messages (§17 Stage 2) |
+| Customer running late / no-show-prone | "Running late" button; advance payment for risky bookings via UPI link |
+| Service safety | Patch-test and prep reminders per service |
+| Why customers leave | Win-back reason survey → owner report |
+| Paid messages to people who never read | Dormant rule stops paid marketing (§17 Stage 6) |
+| AI uncertainty | Hand-over rules and a review queue (§6.8) |
+| Customer app login costs an OTP each time | **"Login with WhatsApp"** (§21) |
+| Owner approvals slow down campaigns | Approve by WhatsApp button (§19.8) |
+| Operations work needing staff | Operations queue + MCP + playbooks for Claude Code (§20) |
+| Retail products forgotten | Replenishment reminders |
+
+### 19.2 Stylist links and stylist-driven growth
+- Each stylist gets a personal link and QR ("Book with Sana") to share on their own Instagram and WhatsApp status.
+- Bookings and new customers from the link are credited to the stylist, with an optional bonus.
+- **Stylist leaderboard** for the owner: new clients brought, rebook rate, ratings.
+
+Stylists are the salon's best marketers; this pays them to market.
+
+### 19.3 Gift vouchers on WhatsApp (acquisition)
+- "Gift a facial to someone special": the customer picks an amount or service, pays by UPI link (or at the salon), and the friend receives a WhatsApp gift message from the salon with a redeem code.
+- **Every gift brings a new customer.** Big at festivals (Raksha Bandhan, Diwali, Mother's Day, Valentine's).
+
+*Core: gift cards (spec PM11) brought forward.*
+
+### 19.4 Bridal party and group capture (acquisition)
+- A bride brings 5–15 people (bridesmaids, mother, sisters). The bridal journey asks for their names and numbers with the bride's permission and sends **one** invite on the bride's behalf, with a group offer. Each person becomes a lead.
+
+### 19.5 Fill empty slots (calendar yield)
+- Each evening the system checks **tomorrow's empty slots**. If many are empty, it proposes a "last-minute openings" message to:
+  - customers who are **due or overdue** for that service;
+  - customers who **opted into last-minute deals**;
+  - capped at a small number.
+
+  An optional off-peak discount can be added.
+- Proposed to the owner as one-tap approval, or automatic if the salon allows it.
+- Only a few targeted messages, so cheap.
+
+### 19.6 "Your look" photos (free marketing)
+- With consent, the stylist snaps the finished look in the counter app. The customer receives it with a subtle salon frame and an "Share & tag us" button.
+- The photo also goes to the salon's gallery (with consent).
+
+User-generated content is the cheapest acquisition channel.
+
+### 19.7 Growth suggestions ("next best action")
+- Weekly, the system looks at the salon's data and proposes 1–3 concrete actions, with the expected impact and cost. Examples:
+  - "18 customers due for colour this month, send revisit reminders (₹X cost, ~₹Y bookings expected)";
+  - "Tuesday afternoons are 40% empty, try an off-peak offer";
+  - "Bridal leads are waiting more than 2h for a reply, switch AI booking to propose".
+- **Approve with one tap** on WhatsApp or in the app.
+- Claude Code can also generate and queue these for all salons.
+
+### 19.8 Approvals by WhatsApp
+- Pending approvals (campaigns, refunds, large discounts, bulk changes) are sent to the right approver (salon owner or VectorScale admin) as a WhatsApp message with **Approve / Reject / View** buttons.
+- The reply is verified: it comes from the approver's registered phone, has a one-time token, and expires.
+- Approvals happen in minutes instead of days, so campaigns go out on time.
+
+### 19.9 Owner AI assistant on WhatsApp
+- The owner asks in plain language: "Aaj kitni sale hui?", "Who are my top 10 customers?", "Send Diwali offer to inactive customers".
+- Answers come from core's dashboard APIs (read-only by default).
+- Actions become approval requests.
+- Uses the same Grok adapter.
+- Conversations are owner-initiated, so they're free.
+
+### 19.10 Memberships as subscriptions
+- Monthly plans (e.g. "Unlimited blow-dry ₹1,499/month", "Glow club: 1 facial + 20% off"), sold and renewed via WhatsApp with UPI renewal links and auto-reminders.
+
+Predictable revenue for the salon and the strongest repeat-visit driver.
+
+### 19.11 Reviews beyond Google (later)
+- Show recent 5★ WhatsApp ratings (with consent) on the salon website, as social proof that converts site visitors.
+
+---
+
+## 20. Claude Code as the operations employee
+
+The owner runs the platform from Claude Code on a laptop, connected to production through the MCP server (`VS_API_URL` + an agency API key). Anything an operations employee would do must be possible this way.
+
+### 20.1 Operations queue
+- `GET /agencies/:aid/ops-queue` and the MCP tool `ops_queue`: **one prioritised to-do list** across all salons, each item with suggested fix tools. It includes:
+  - templates rejected or paused;
+  - number quality dropping;
+  - opt-out spikes;
+  - failed sends;
+  - unanswered chats over the time limit;
+  - leads untouched;
+  - approvals waiting;
+  - salons with no bills in 2 days;
+  - closings not done;
+  - budget caps near;
+  - AI hand-overs to review;
+  - onboarding steps pending;
+  - growth suggestions ready.
+- **Daily ops digest:** Claude Code runs `ops_queue` each morning (a scheduled job on the laptop, or the owner asks) and works through it.
+
+### 20.2 Playbooks, exposed as MCP prompts and in AGENTS.md
+| Playbook | Steps |
+|---|---|
+| `onboard_salon` | Create the business from a template, import customers, connect WhatsApp (Mode A or B), submit the template pack, clone bot flows and FAQ, set switches, publish the site, print QR/NFC, run the checklist |
+| `change_client_settings` | Read current → dry run → apply → verify |
+| `push_template_update` | Edit → preview across salons → bulk submit → track approval |
+| `update_bot` | Edit flow or FAQ → simulate test conversations → publish → watch hand-overs |
+| `monthly_review` | Generate reports for all salons → read → add notes → send |
+| `plan_campaign_calendar` | Festivals for next month → draft campaigns per salon → submit for owner approval |
+| `health_fix` | Diagnose each ops-queue item, then fix or escalate to the human |
+| `offboard_salon` | Export data, disconnect the number, archive |
+
+### 20.3 Approval policy (configurable)
+- Default: **Claude Code acts directly with full audit and rollback** on:
+  - settings;
+  - switches;
+  - FAQ and flow drafts;
+  - template drafts and submissions;
+  - lead updates;
+  - reports;
+  - site changes.
+- **Human approval is still required** (approve in the app or by WhatsApp button, §19.8) for:
+  - mass or marketing sends;
+  - money (refunds, credit corrections);
+  - mode switches;
+  - publishing a bot flow to live customers;
+  - deleting data;
+  - anything affecting more than N salons at once.
+- The admin can change this policy per action type in the Control Centre. Every agent action is in the audit log under the key's name.
+
+### 20.4 Coverage rule
+**Every screen action in the staff app and Control Centre has an API route and, where useful, an MCP tool.** The build ends with an automated coverage check (routes vs MCP tools vs UI actions) and a test conversation in which Claude-style tool calls run every playbook against the fake provider.
+
+---
+
+## 21. Keeping WhatsApp costs low (cost playbook)
+
+Principles, in order:
+1. **Let the customer start the conversation.** Every link we control (tap pages, QR, website, app, Instagram, Google profile, bills) opens WhatsApp with a pre-filled message, so the customer sends first and our replies are free.
+2. **End paid messages with buttons that invite a tap.** A tap reopens the free window, and the follow-ups (review ask, referral invite, rebook prompt, aftercare) ride free inside it (§17 Stage 4).
+3. **"Login with WhatsApp" instead of paid OTPs.**
+   - The customer app's login button opens WhatsApp with "LOGIN 4821" pre-filled.
+   - The customer sends it (free) and gets a one-tap login link back (free, inside the window).
+   - Paid authentication-template OTPs are only the fallback.
+
+   This also opens a window and confirms the number.
+4. **Combine messages:** confirmation + address + prep + save-contact in one message; one daily summary to the owner, not many alerts.
+5. **Send only what changes behaviour:**
+   - one smart reminder instead of two;
+   - no reminder for bookings made in the last 3 hours;
+   - skip the reminder when the customer confirmed recently;
+   - no marketing to dormant non-readers;
+   - frequency caps.
+6. **Category discipline:**
+   - reminders, bills and balances stay **utility** with factual wording, and are free inside an open window;
+   - marketing wording only in marketing templates, so Meta doesn't reclassify (and charge more for) utility templates.
+7. **Free channels first:**
+   - customers who installed the salon's app get **web push** first, with WhatsApp only if it isn't opened;
+   - staff and stylists get app push, not WhatsApp.
+8. **Target by value:** marketing goes to customers whose expected booking value is well above the message cost. Hold-outs prove which journeys pay; journeys that don't are switched off automatically and the owner told.
+9. **Ads entry windows:** click-to-WhatsApp ad conversations get a longer free window. Lead sequences use it fully before any paid template.
+10. **Budgets and visibility:**
+    - per-message cost logged;
+    - per-salon monthly cap with an 80% alert;
+    - Mode A cost per salon in the agency report (plan profitability);
+    - per-plan message allowances with overage pricing, if you want.
+
+**Target:** most messages either free or utility; marketing spend tracked against the incremental revenue it brings (§9.4).
+
+### Build-order additions (to §15)
+- **Step 4:** AI receptionist (Grok adapter, tools, booking modes).
+- **Step 4:** "Login with WhatsApp" (needs the customer-identity work from the UI session).
+- **Step 5:** high-value lead alerts, bridal journey.
+- **Step 6:**
+  - family profiles per phone;
+  - prep and aftercare messages;
+  - salon-side disruption messages;
+  - running late;
+  - advance payment by UPI link;
+  - replenishment reminders;
+  - dormant rule.
+- **Step 7:**
+  - empty-slot filling;
+  - growth suggestions;
+  - approvals by WhatsApp;
+  - stylist links;
+  - gift vouchers;
+  - bridal party capture;
+  - "your look" photos;
+  - subscription memberships.
+- **Step 9:** owner AI assistant on WhatsApp.
+- **Step 10:** operations queue, playbooks (MCP prompts), approval policy, coverage check.
