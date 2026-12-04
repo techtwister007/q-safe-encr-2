@@ -12,8 +12,7 @@
     "jsx": "react-jsx",
     "jsxImportSource": "hono/jsx",
     "types": ["node"],
-    "baseUrl": ".",
-    "paths": { "@vs/core": ["packages/core/src/index.ts"] }
+    "paths": { "@vs/core": ["./packages/core/src/index.ts"] }
   },
   "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"]
 }
