@@ -96,7 +96,7 @@ const SCREENS = (ctx) => [
   const svcPage = await (await sp.request.get(`${BASE}/${SLUG}/services`)).text();
   const ids = [...svcPage.matchAll(/\/service\/([0-9a-f-]{36})/g)].map((m) => m[1]);
   const uniq = [...new Set(ids)];
-  ctx.svc = process.env.SVC_ID || uniq[1];
+  ctx.svc = process.env.SVC_ID || uniq[1] || uniq[0];
   // a service without options for the direct flow screens
   for (const id of uniq) { const d = await api(sp, 'GET', `/api/v1/public/${bid}/services/${id}`); if (d.json && !d.json.variants.length && !d.json.addons.length) { ctx.simple = id; break; } }
   ctx.simple = ctx.simple || uniq[0];

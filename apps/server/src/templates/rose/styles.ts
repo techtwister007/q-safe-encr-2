@@ -145,7 +145,7 @@ html.splash-on .splash{display:flex}.splash.done{opacity:0;visibility:hidden;poi
 .welcome .bg{position:absolute;inset:0}.welcome .bg img{width:100%;height:100%;object-fit:cover}
 .welcome .bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgb(20 12 14/.35) 0,rgb(20 12 14/.15) 30%,rgb(20 12 14/.82) 78%,rgb(20 12 14/.94) 100%)}
 .welcome .brand{position:absolute;top:calc(env(safe-area-inset-top) + 20px);left:20px;right:20px;display:flex;align-items:center;gap:10px;font-weight:600;z-index:2}
-.welcome .brand .lg{width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;overflow:hidden;color:#1b1517}.welcome .brand .lg img{width:100%;height:100%;object-fit:cover}
+.welcome .brand .lg{flex:none;font-size:13px;letter-spacing:-.02em;width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;overflow:hidden;color:#1b1517}.welcome .brand .lg img{width:100%;height:100%;object-fit:cover}
 .welcome .inner{position:relative;z-index:2;padding:0 24px calc(env(safe-area-inset-bottom) + 28px);max-width:var(--col);margin:0 auto;width:100%}
 .welcome h1{font-size:clamp(34px,10vw,46px);line-height:1.1;font-weight:600;margin-bottom:12px;letter-spacing:-.02em}
 .welcome h1 em{font-style:normal;color:color-mix(in srgb,var(--primary) 70%,#fff)}
