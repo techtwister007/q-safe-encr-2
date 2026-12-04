@@ -1,5 +1,7 @@
 # VectorScale Business OS — Final Specification (v1.0, build-ready)
 
+UX for every role: `docs/UX_SPEC.md`.
+
 This is the single reference to build from. It consolidates and supersedes the decisions spread across:
 - `docs/platform/PLATFORM_PLAN.md` — platform reasoning, spin-offs, future verticals
 - `docs/salon-os/MVP_PLAN.md` — salon workflow study and reasoning
