@@ -4,6 +4,10 @@ import { deepMerge, localDate } from '../util.ts';
 import { audit } from './audit.ts';
 import { emit } from './events.ts';
 import { flags } from './flags.ts';
+import { checkPalette, autoFixPalette, deriveTokens, CONTRAST_RULES } from '../palette.js';
+import { publicStaff } from './staffPublic.ts';
+import { mediaUrl } from './links.ts';
+import { popularServices } from './availability.ts';
 
 /**
  * A site = template (shared, versioned, edited centrally) + per-business overrides + content.
@@ -56,7 +60,7 @@ export async function getSite(ctx: Ctx, businessId: string) {
   const resolved = resolveConfig(s.template_config, draft);
   const versions = await q(ctx, 'SELECT version, note, actor, created_at FROM site_versions WHERE business_id = $1 ORDER BY version DESC LIMIT 20', [businessId]);
   const dirty = JSON.stringify(normalizeDoc(s.published)) !== JSON.stringify(draft) || !s.published;
-  return { template: { id: s.template_id, key: s.template_key, name: s.template_name, version: s.template_version }, draft, resolved, published_version: s.published_version, has_unpublished_changes: dirty, versions };
+  return { template: { id: s.template_id, key: s.template_key, name: s.template_name, version: s.template_version, ui: s.template_config?.ui_template ?? null }, draft, resolved, published_version: s.published_version, has_unpublished_changes: dirty, versions, palette: paletteReport(s.template_config, resolved.theme) };
 }
 
 /** Published (or, for preview, draft) site for rendering. */
@@ -64,7 +68,38 @@ export async function siteForRender(ctx: Ctx, businessId: string, opts: { previe
   const s = await siteRow(ctx, businessId);
   const doc = normalizeDoc(opts.preview ? s.draft : s.published);
   if (!opts.preview && !s.published) return null;
-  return { template_key: s.template_key, doc, ...resolveConfig(s.template_config, doc) };
+  return { template_key: s.template_key, ui_template: (s.template_config?.ui_template ?? null) as string | null, doc, ...resolveConfig(s.template_config, doc) };
+}
+
+/** Contrast check, auto-fixed palette and derived tokens for a site that uses a UI template (null for the older templates). */
+export function paletteReport(templateConfig: any, theme: any) {
+  if (!templateConfig?.ui_template) return null;
+  const rules = templateConfig.contrast_rules ?? CONTRAST_RULES;
+  const colors = theme.colors ?? {};
+  const check = checkPalette(colors, rules);
+  const fixed = autoFixPalette(colors, rules);
+  return { ok: check.ok, issues: check.issues, fixed: check.ok ? colors : fixed, derived: deriveTokens(check.ok ? colors : fixed), derived_current: deriveTokens(colors) };
+}
+
+export async function sitePalette(ctx: Ctx, businessId: string) {
+  requirePerm(ctx, businessId, 'site.read');
+  const s = await siteRow(ctx, businessId);
+  return paletteReport(s.template_config, resolveConfig(s.template_config, normalizeDoc(s.draft)).theme);
+}
+
+/** Splash (loading screen) media must be the salon's own: a Lottie file and/or a logo image. */
+async function validateSplash(ctx: Ctx, businessId: string, splash: any) {
+  if (splash == null) return;
+  if (typeof splash !== 'object') throw badRequest('Loading screen settings are invalid');
+  if (splash.background !== undefined && splash.background !== null && !/^#[0-9a-fA-F]{6}$/.test(splash.background)) throw badRequest('Loading screen colour must be a hex value');
+  for (const [key, mime] of [['lottie_media_id', 'application/json'], ['logo_media_id', null]] as const) {
+    const id = splash[key];
+    if (!id) continue;
+    const m = await one(ctx, 'SELECT mime FROM media_assets WHERE id = $1 AND business_id = $2', [id, businessId]);
+    if (!m) throw badRequest(`Upload for ${key} not found`);
+    if (mime && m.mime !== mime) throw badRequest('The loading animation must be a Lottie JSON file');
+    if (!mime && m.mime === 'application/json') throw badRequest('The logo must be an image');
+  }
 }
 
 function validateDoc(doc: SiteDoc, f: Record<string, any>) {
@@ -82,6 +117,7 @@ export async function updateSiteDraft(ctx: Ctx, businessId: string, patch: Parti
   const before = normalizeDoc(s.draft);
   const next = normalizeDoc(prune(deepMerge(before, patch)));
   validateDoc(next, await flags(ctx, businessId));
+  await validateSplash(ctx, businessId, next.content?.splash);
   await q(ctx, 'UPDATE sites SET draft = $2, updated_at = $3 WHERE business_id = $1', [businessId, JSON.stringify(next), ctx.now]);
   await audit(ctx, { business_id: businessId, action: 'site.draft', entity: 'site', entity_id: s.id, before, after: next });
   return getSite(ctx, businessId);
@@ -99,6 +135,8 @@ export async function publishSite(ctx: Ctx, businessId: string, note?: string) {
   requirePerm(ctx, businessId, 'site.write');
   const s = await siteRow(ctx, businessId);
   const doc = normalizeDoc(s.draft);
+  const report = paletteReport(s.template_config, resolveConfig(s.template_config, doc).theme);
+  if (report && !report.ok) throw badRequest(`Some colours are hard to read: ${report.issues.map((i) => i.message).join('; ')}. Use the auto-fix in the colour editor, or change the colours.`);
   const version = s.published_version + 1;
   await q(ctx, 'INSERT INTO site_versions (business_id, version, template_id, content, note, actor, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
     [businessId, version, s.template_id, JSON.stringify(doc), note ?? null, ctx.actor.name, ctx.now]);
@@ -181,16 +219,29 @@ export async function publicSiteData(ctx: Ctx, businessId: string, opts: { previ
   if (!b) throw notFound('Business');
   const site = await siteForRender(ctx, businessId, opts);
   const f = await flags(ctx, businessId);
-  const cats = await q(ctx, `SELECT id, name, kind FROM catalogue_categories WHERE business_id = $1 ORDER BY sort, name`, [businessId]);
-  const items = await q(ctx, `SELECT id, category_id, name, description, kind, price_type, price_paise, min_price_paise, max_price_paise, duration_min FROM catalogue_items WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
-  const variants = await q(ctx, `SELECT id, item_id, name, price_paise FROM item_variants WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
+  const cats = await q(ctx, `SELECT id, name, kind, icon FROM catalogue_categories WHERE business_id = $1 ORDER BY sort, name`, [businessId]);
+  const items = await q(ctx, `SELECT id, category_id, name, description, kind, price_type, price_paise, min_price_paise, max_price_paise, duration_min, photo_url FROM catalogue_items WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
+  const variants = await q(ctx, `SELECT id, item_id, name, price_paise, duration_min FROM item_variants WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
   const menu = cats.map((c: any) => ({ ...c, items: items.filter((i: any) => i.category_id === c.id).map((i: any) => ({ ...i, variants: variants.filter((v: any) => v.item_id === i.id) })) })).filter((c: any) => c.items.length);
   const other = items.filter((i: any) => !i.category_id || !cats.some((c: any) => c.id === i.category_id));
   if (other.length) menu.push({ id: null, name: 'Other', kind: 'service', items: other.map((i: any) => ({ ...i, variants: variants.filter((v: any) => v.item_id === i.id) })) });
-  const offers = await q(ctx, `SELECT name, code, kind, value, valid_to FROM offers WHERE business_id = $1 AND active AND show_on_site AND (valid_to IS NULL OR valid_to >= $2::date) AND (valid_from IS NULL OR valid_from <= $2::date) AND (max_uses IS NULL OR uses < max_uses)`, [businessId, localDate(ctx.now, b.timezone)]);
+  const offers = await q(ctx, `SELECT id, name, code, kind, value, valid_to, min_bill_paise FROM offers WHERE business_id = $1 AND active AND show_on_site AND (valid_to IS NULL OR valid_to >= $2::date) AND (valid_from IS NULL OR valid_from <= $2::date) AND (max_uses IS NULL OR uses < max_uses)`, [businessId, localDate(ctx.now, b.timezone)]);
   const products = await q(ctx, `SELECT id, type, name, price_paise, credit_paise, validity_days, description FROM stored_value_products WHERE business_id = $1 AND active AND show_on_site ORDER BY type, price_paise`, [businessId]);
-  const staff = await q(ctx, `SELECT name, role_label, level FROM staff WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
+  const staff = await publicStaff(ctx, businessId);
+  for (const x of staff) Object.assign(x, { role_label: x.title, level: x.level });
   const rep = await one(ctx, `SELECT rating::float AS rating, review_count FROM reputation_snapshots WHERE business_id = $1 ORDER BY date DESC, created_at DESC LIMIT 1`, [businessId]);
   const domain = await one(ctx, `SELECT host FROM domains WHERE business_id = $1 AND status = 'active' ORDER BY verified_at DESC LIMIT 1`, [businessId]);
-  return { business: b, site, flags: f, menu, offers, products, staff, reputation: rep, domain: domain?.host ?? null };
+  const splash = site ? await resolveSplash(ctx, businessId, site.doc.content?.splash) : null;
+  const popular = site?.template_key && (site as any).ui_template ? await popularServices(ctx, businessId, 6) : [];
+  return { business: b, site, flags: f, menu, offers, products, staff, reputation: rep, domain: domain?.host ?? null, splash, popular };
+}
+
+/** Loading-screen settings with media ids turned into URLs. */
+export async function resolveSplash(ctx: Ctx, businessId: string, splash: any) {
+  const url = async (id: string | undefined) => {
+    if (!id) return null;
+    const m = await one(ctx, 'SELECT storage_key FROM media_assets WHERE id = $1 AND business_id = $2', [id, businessId]);
+    return m ? mediaUrl(m.storage_key) : null;
+  };
+  return { lottie_url: await url(splash?.lottie_media_id), logo_url: await url(splash?.logo_media_id), background: (splash?.background as string | undefined) ?? null };
 }

@@ -27,6 +27,28 @@ const baseSections = [
   { id: 'faq', type: 'faq', enabled: true, props: { title: 'FAQ' } },
 ];
 
+/** Default palette of the Rose template (also its registry entry on the server). Muted and primary are tuned to pass AA contrast. */
+export const ROSE_COLORS = { primary: '#C0525A', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' };
+
+export const roseSiteTemplate = {
+  key: 'salon-rose', name: 'Rose', vertical: 'salon',
+  config: {
+    ui_template: 'rose',
+    theme: { colors: ROSE_COLORS, font_heading: 'Poppins', font_body: 'Poppins', radius: '16px', button_style: 'solid', hero_style: 'centered' },
+    sections: [
+      { id: 'hero', type: 'hero', enabled: true, props: { title: '{{business.name}}', subtitle: '{{business.profile.about}}', cta: 'Book appointment' } },
+      { id: 'services', type: 'services', enabled: true, props: { title: 'Our services' } },
+      { id: 'offers', type: 'offers', enabled: true, props: { title: 'Special offers' } },
+      { id: 'memberships', type: 'memberships', enabled: true, props: { title: 'Memberships and packages' } },
+      { id: 'team', type: 'team', enabled: true, props: { title: 'Meet the team' } },
+      { id: 'gallery', type: 'gallery', enabled: true, props: { title: 'Our work' } },
+      { id: 'reviews', type: 'reviews', enabled: true, props: { title: 'What clients say' } },
+      { id: 'map_hours', type: 'map_hours', enabled: true, props: { title: 'Visit us' } },
+      { id: 'faq', type: 'faq', enabled: true, props: { title: 'Questions' } },
+    ],
+  },
+};
+
 export const salonSiteTemplates = [
   {
     key: 'salon-luxe', name: 'Salon – Luxe', vertical: 'salon',
@@ -42,6 +64,7 @@ export const salonSiteTemplates = [
       sections: [baseSections[0], baseSections[2], baseSections[1], baseSections[5], baseSections[4], baseSections[6], baseSections[3], baseSections[7], baseSections[8], baseSections[9]],
     },
   },
+  roseSiteTemplate,
   {
     key: 'bridal-studio', name: 'Bridal Studio', vertical: 'salon',
     config: {

@@ -20,6 +20,7 @@ export const MESSAGE_TEMPLATES: { key: string; category: 'transactional' | 'prom
   { key: 'booking_confirmation', category: 'transactional', body: '{{business}}: Hi {{name}}, your appointment for {{services}} is confirmed for {{when}}. See you soon!' },
   { key: 'booking_reminder', category: 'transactional', body: '{{business}}: Reminder, {{services}} at {{time}} today. Reply here to reschedule.' },
   { key: 'booking_request_reply', category: 'transactional', body: '{{business}}: Hi {{name}}, we have {{when}} available for {{services}}. Reply YES to confirm.' },
+  { key: 'login_otp', category: 'transactional', body: '{{business}}: {{code}} is your login code. It is valid for 5 minutes. Do not share it with anyone.' },
   { key: 'booking_cancelled', category: 'transactional', body: '{{business}}: Your appointment on {{when}} has been cancelled. Book again: {{book_url}}' },
   { key: 'post_visit_feedback_review', category: 'transactional', body: '{{business}}: Thanks for visiting, {{name}}! Please rate us on Google: {{review_url}} Something not right? Tell the owner privately: {{feedback_url}}' },
   { key: 'revisit_reminder', category: 'promotional', body: '{{business}}: Hi {{name}}, it has been {{days}} days since your {{service}}. Book your next visit: {{book_url}}' },
