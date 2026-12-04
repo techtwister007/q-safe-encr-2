@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as core from '@vs/core';
 import { clientIp, rateLimit } from './app.ts';
+import { registerCustomerApp, renderTapPage, staticRoutes } from './customer-app.ts';
 
 export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
 const rs = (p: number | null | undefined) => (p === null || p === undefined ? '' : core.rupees(p));
@@ -123,13 +124,14 @@ function baseFor(c: Context, slug: string) {
 export function publicPages() {
   const app = new Hono();
 
+  staticRoutes(app);
   app.get('/media/*', async (c) => {
     const rel = c.req.path.slice('/media/'.length);
-    if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}(-\d{1,5})?\.(jpg|png|webp|gif|svg)$/.test(rel)) return c.notFound();
+    if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}(-\d{1,5})?\.(jpg|png|webp|gif|svg|json)$/.test(rel)) return c.notFound();
     try {
       const buf = await readFile(path.join(core.mediaDir(), rel));
       const ext = rel.split('.').pop()!;
-      const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml' }[ext]!;
+      const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', json: 'application/json' }[ext]!;
       return c.body(buf, 200, { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
     } catch { return c.notFound(); }
   });
@@ -154,7 +156,9 @@ export function publicPages() {
       const dest = buttons.find((b) => b.key === link.destination)?.href ?? link.destination;
       return c.redirect(dest, 302);
     }
-    const b = await core.withTx(core.SYSTEM, (ctx) => core.one(ctx, 'SELECT name FROM businesses WHERE id = $1', [link.business_id]));
+    const b = await core.withTx(core.SYSTEM, (ctx) => core.one(ctx, 'SELECT id, slug, name, timezone, profile FROM businesses WHERE id = $1', [link.business_id]));
+    const rose = await renderTapPage(b, link, buttons, source);
+    if (rose) return c.html(rose);
     const t = await siteTheme(link.business_id);
     const body = `<main class="tap" style="max-width:420px"><h1 style="text-align:center">${esc(b.name)}</h1>${buttons.map((x, i) => `<a class="btn${i ? ' alt' : ''}" href="/t/${esc(link.code)}/go/${x.key}?s=${esc(source)}">${esc(x.label)}</a>`).join('')}</main>`;
     return c.html(page({ title: b.name, body, theme: t.theme, footerCredit: t.footerCredit, head: '<meta name="robots" content="noindex">' }));
@@ -191,6 +195,11 @@ export function publicPages() {
   });
 
   const biz = (c: Context) => c.get('biz' as never) as any;
+  registerCustomerApp(pub, { biz, baseFor, canPreview: async (c, b) => {
+    const tok = getCookie(c, 'vs_session');
+    const actor = tok ? await core.actorForSession(tok).catch(() => null) : null;
+    return !!actor && (actor.platform || (actor.perms[b.id] ?? []).includes('site.read'));
+  } });
 
   pub.get('/', async (c) => {
     const b = biz(c);

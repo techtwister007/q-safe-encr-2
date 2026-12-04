@@ -4,6 +4,8 @@ import { z } from 'zod';
 import * as core from '@vs/core';
 import { routes, openApiDocument, type RouteDef } from './registry.ts';
 import './routes.ts';
+import './customer-routes.ts';
+import { customerCookieName } from './customer-routes.ts';
 import { customHostRequests, publicPages } from './public.ts';
 import { uiPages } from './ui.ts';
 
@@ -150,10 +152,20 @@ function escapeHtml(s: string) { return s.replace(/[&<>"']/g, (ch) => ({ '&': '&
 
 function mount(api: Hono<Env>, r: RouteDef) {
   const handler = async (c: Context<Env>) => {
-    const actor = c.get('actor');
-    if (!actor && !r.public) throw core.unauthorized();
+    let actor = c.get('actor');
     const params = c.req.param() as Record<string, string>;
     const bid = params.bid;
+    // customer-app routes run as the salon's public visitor (staff cookies are ignored here); the customer comes from the salon's cookie
+    let customer: { id: string; name: string; phone: string } | null = null;
+    if (r.public && r.customer) {
+      if (!z.string().uuid().safeParse(bid).success) throw core.notFound('Business');
+      actor = core.customerActor(bid);
+      const token = getCookie(c, customerCookieName(bid));
+      customer = token ? await core.withTx(actor, (ctx) => core.customerFromSession(ctx, bid, token)) : null;
+      if (r.customer === 'required' && !customer) throw core.unauthorized('Please log in to continue');
+      if (r.method !== 'GET' && !(c.req.header('content-type') ?? '').includes('application/json')) throw new core.AppError(415, 'bad_request', 'Use application/json');
+    }
+    if (!actor && !r.public) throw core.unauthorized();
     const query = r.query ? r.query.parse(Object.fromEntries(Object.entries(c.req.queries()).map(([k, v]) => [k, v.length > 1 ? v : v[0]]))) : {};
     const dryRunReq = r.method !== 'GET' && wantsBool(c.req.query('dry_run'));
     let body: unknown = {};
@@ -171,12 +183,13 @@ function mount(api: Hono<Env>, r: RouteDef) {
     }
     if (bid && actor && !actor.platform && !actor.businessIds.includes(bid)) throw core.forbidden('No access to this business');
     if (bid && c.req.path.includes('/whatsapp/') && actor && !actor.platform && !(actor.perms[bid] ?? []).includes('whatsapp')) throw core.forbidden('WhatsApp system key required');
-    const run = (ctx: core.Ctx) => r.handler({ ctx, actor: actor!, params, query, body, bid, raw: c.req.raw });
+    const ip = clientIp(c);
+    const run = (ctx: core.Ctx) => r.handler({ ctx, actor: actor!, params, query, body, bid, raw: c.req.raw, ip, customer });
     if (dryRunReq) {
       const res = await core.dryRun(actor!, run);
       return c.json({ dry_run: true, result: res.result, changes: res.changes });
     }
-    const result = r.noTx ? await r.handler({ ctx: null as any, actor: actor!, params, query, body, bid, raw: c.req.raw }) : await core.withTx(actor!, run);
+    const result = r.noTx ? await r.handler({ ctx: null as any, actor: actor!, params, query, body, bid, raw: c.req.raw, ip, customer }) : await core.withTx(actor!, run);
     if (r.raw) return result as Response;
     const status = r.method === 'POST' && result && typeof result === 'object' && (result as any).approval_required ? 202 : 200;
     if (idemKey) await core.withTx(core.SYSTEM, (ctx) => core.q(ctx, 'INSERT INTO idempotency_keys (key, actor_key, status, response) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [idemKey, actorKey, status, JSON.stringify(result ?? null)]));

@@ -16,6 +16,10 @@ export interface HandlerArgs<B = any, Q = any> {
   body: B;
   bid: string;
   raw: Request;
+  /** client address (for rate limits) */
+  ip: string;
+  /** logged-in customer of the salon, on `customer` routes */
+  customer: { id: string; name: string; phone: string } | null;
 }
 export interface RouteDef<B = any, Q = any> {
   method: Method;
@@ -26,6 +30,8 @@ export interface RouteDef<B = any, Q = any> {
   query?: z.ZodType<Q>;
   /** no login needed */
   public?: boolean;
+  /** customer-app route of one salon (`:bid`): runs as the salon's public visitor; the customer comes from the salon cookie */
+  customer?: 'optional' | 'required';
   /** run outside a DB transaction (handler manages its own) */
   noTx?: boolean;
   /** tool name for MCP; omitted = not exposed to agents */

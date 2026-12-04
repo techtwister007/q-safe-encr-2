@@ -12,7 +12,7 @@ export async function serviceDetail(ctx: Ctx, businessId: string, itemId: string
     FROM catalogue_items i LEFT JOIN catalogue_categories c ON c.id = i.category_id WHERE i.id = $1 AND i.business_id = $2 AND i.active AND i.kind = 'service'`, [itemId, businessId]);
   if (!item) throw notFound('Service');
   const variants = await q(ctx, 'SELECT id, name, dimension, price_paise, coalesce(duration_min, $2) AS duration_min FROM item_variants WHERE item_id = $1 AND active ORDER BY sort, price_paise', [itemId, item.duration_min]);
-  const addons = await q(ctx, 'SELECT id, name, price_paise, duration_min FROM item_addons WHERE item_id = $1 AND active ORDER BY sort, name', [itemId]);
+  const addons = await q(ctx, 'SELECT id, name, price_paise, duration_min FROM item_addons WHERE item_id = $1 AND active ORDER BY name', [itemId]);
   const staff = await publicStaff(ctx, businessId, { item_id: itemId });
   const member: Record<string, number> = {};
   if (customerId) {

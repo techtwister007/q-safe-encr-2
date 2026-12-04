@@ -11,7 +11,7 @@ const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const MIN = 60_000;
 
 export interface ServiceSpec {
-  item: { id: string; name: string; category_id: string | null; duration_min: number; price_paise: number };
+  item: { id: string; name: string; category_id: string | null; duration_min: number; price_paise: number; price_type: string; min_price_paise: number | null };
   variant: { id: string; name: string; price_paise: number } | null;
   addons: { id: string; name: string; price_paise: number; duration_min: number }[];
   duration_min: number;
@@ -19,7 +19,7 @@ export interface ServiceSpec {
 
 /** Duration and eligible staff for what the customer picked (service + variant + add-ons). */
 export async function serviceSpec(ctx: Ctx, businessId: string, input: { item_id: string; variant_id?: string | null; addon_ids?: string[] }): Promise<ServiceSpec> {
-  const item = await one(ctx, `SELECT id, name, category_id, duration_min, price_paise FROM catalogue_items WHERE id = $1 AND business_id = $2 AND active AND kind = 'service'`, [input.item_id, businessId]);
+  const item = await one(ctx, `SELECT id, name, category_id, duration_min, price_paise, price_type, min_price_paise FROM catalogue_items WHERE id = $1 AND business_id = $2 AND active AND kind = 'service'`, [input.item_id, businessId]);
   if (!item) throw notFound('Service');
   let variant = null;
   if (input.variant_id) {
@@ -146,8 +146,10 @@ async function claimSlot(ctx: Ctx, businessId: string, spec: ServiceSpec, startA
 
 /** Price quote for the booking summary: the existing pricing engine, with member price when the customer is a member. */
 export async function quoteBooking(ctx: Ctx, businessId: string, customerId: string | null, input: { item_id: string; variant_id?: string | null; addon_ids?: string[]; offer_code?: string | null }) {
-  await serviceSpec(ctx, businessId, input);
-  const p = await previewBill(ctx, businessId, { customer_id: customerId, lines: [{ item_id: input.item_id, variant_id: input.variant_id ?? null, addon_ids: input.addon_ids ?? [] }], offer_code: input.offer_code?.trim() || null } as any);
+  const spec = await serviceSpec(ctx, businessId, input);
+  // "from" prices are quoted at the lowest price; the salon confirms the final price at the counter
+  const fromPrice = spec.item.price_type === 'from' && !input.variant_id ? (spec.item.min_price_paise ?? spec.item.price_paise) : null;
+  const p = await previewBill(ctx, businessId, { customer_id: customerId, lines: [{ item_id: input.item_id, variant_id: input.variant_id ?? null, addon_ids: input.addon_ids ?? [], ...(fromPrice !== null ? { price_paise: fromPrice } : {}) }], offer_code: input.offer_code?.trim() || null } as any);
   const f = await flags(ctx, businessId);
   const gstOn = !!f['gst.enabled'], inclusive = f['gst.tax_inclusive'] !== false;
   return {
