@@ -210,6 +210,11 @@ export async function prepareFestivalKits(ctx: Ctx, businessId: string, daysAhea
 function zonedTimeSafe(date: string) { return new Date(`${date}T05:00:00Z`); } // 10:30 IST the day before
 
 // ───────── Monthly report ─────────
+type ReportSection = (ctx: Ctx, businessId: string, month: string) => Promise<any>;
+const reportSections = new Map<string, ReportSection>();
+/** Other modules add sections to the monthly report (key → builder). */
+export function registerReportSection(key: string, fn: ReportSection) { reportSections.set(key, fn); }
+
 export async function generateMonthlyReport(ctx: Ctx, businessId: string, month: string) {
   requirePerm(ctx, businessId, 'dashboard.read');
   if (!/^\d{4}-\d{2}$/.test(month)) throw badRequest('month must be YYYY-MM');
@@ -223,7 +228,12 @@ export async function generateMonthlyReport(ctx: Ctx, businessId: string, month:
   const g = await growthMetrics(ctx, businessId, p);
   const cm = await customerMetrics(ctx, businessId);
   const fb = await feedbackMetrics(ctx, businessId, p);
-  const data = { period: month, highlights: highlights(i, g, prev.bills ? prev.sales : null), insights: i, previous: { sales: prev.sales, bills: prev.bills }, growth: g, customers: cm, feedback: fb };
+  const data: Record<string, any> = { period: month, highlights: highlights(i, g, prev.bills ? prev.sales : null), insights: i, previous: { sales: prev.sales, bills: prev.bills }, growth: g, customers: cm, feedback: fb };
+  // extra sections from other modules (e.g. the WhatsApp engine)
+  for (const [key, fn] of reportSections) {
+    const sec = await fn(ctx, businessId, month);
+    if (sec) { data[key] = sec; if (Array.isArray(sec.highlights)) data.highlights = [...data.highlights, ...sec.highlights]; }
+  }
   const row = await one(ctx, `INSERT INTO reports (business_id, period, data, status, created_at) VALUES ($1,$2,$3,'draft',$4)
     ON CONFLICT (business_id, period) DO UPDATE SET data = EXCLUDED.data, status = 'draft', reviewed_at = NULL RETURNING *`, [businessId, month, JSON.stringify(data), ctx.now]);
   await emit(ctx, businessId, 'report.generated', row.id, { period: month });

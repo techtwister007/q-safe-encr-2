@@ -243,6 +243,9 @@ export async function routeShared(ctx: Ctx, n: NumberRow, e: Extract<InboundEven
       return { business_id: chosen, replay_text: pending.pending_text };
     }
   }
+  // the owner of a Mode A salon writing to the shared number (owner assistant, approvals)
+  const owned = await q(ctx, `SELECT id FROM businesses WHERE status = 'active' AND profile->>'owner_phone' IS NOT NULL AND regexp_replace(profile->>'owner_phone', '\\D', '', 'g') LIKE '%' || right($1, 10)`, [phone]);
+  if (owned.length === 1) return { business_id: owned[0].id };
   const recent = await one(ctx, `SELECT m.business_id FROM wa.messages m WHERE m.number_id = $1 AND m.direction = 'out' AND m.created_at > $2
     AND m.conversation_id IN (SELECT id FROM wa.conversations WHERE phone = $3) ORDER BY m.created_at DESC LIMIT 1`, [n.id, new Date(ctx.now.getTime() - 30 * 86400000), phone]);
   if (recent) return { business_id: recent.business_id };

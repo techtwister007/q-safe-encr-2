@@ -9,6 +9,7 @@ import { pumpOutbox } from './outbox.ts';
 import { fakeWa, type InboundEvent } from './providers/index.ts';
 import { pollStatuses, processQueue } from './send.ts';
 import { alertUnanswered } from './inbox.ts';
+import { catalogueJob } from './catalogue.ts';
 import { fillEmptySlots, membershipRenewals, optOutAlarm, sendApprovalRequests, weeklySuggestions } from './growth.ts';
 import { runJourneys } from './retention.ts';
 import { leadSlaAlerts, runLeadSequences } from './leads.ts';
@@ -61,6 +62,7 @@ registerEngineJob('empty_slots', 30 * 60_000, (now) => withTx(SYSTEM, (ctx) => f
 registerEngineJob('growth_suggestions', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => weeklySuggestions(ctx), { now }));
 registerEngineJob('whatsapp_approvals', 60_000, (now) => withTx(SYSTEM, (ctx) => sendApprovalRequests(ctx), { now }));
 registerEngineJob('membership_renewals', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => membershipRenewals(ctx), { now }));
+registerEngineJob('catalogue', 15 * 60_000, (now) => withTx(SYSTEM, (ctx) => catalogueJob(ctx), { now }));
 registerEngineJob('stop_scope', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => expireStopScopes(ctx), { now }));
 
 let timer: NodeJS.Timeout | null = null;

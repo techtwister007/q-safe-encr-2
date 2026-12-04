@@ -20,3 +20,6 @@ export * from './bot.ts';
 export * from './leads.ts';
 export * from './retention.ts';
 export * from './growth.ts';
+export * from './catalogue.ts';
+export * from './metrics.ts';
+export * from './owner.ts';

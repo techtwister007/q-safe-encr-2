@@ -207,3 +207,30 @@ route({ method: 'POST', path: `${B}/wa/gift-vouchers/:id/mark-paid`, tag: 'whats
   handler: async ({ ctx, bid, params }) => { core.requirePerm(ctx, bid, 'billing.write'); await core.q(ctx, 'UPDATE wa.gift_vouchers SET paid = true WHERE id = $1 AND business_id = $2', [params.id, bid]); return wa.sendGiftVoucher(ctx, bid, params.id); } });
 route({ method: 'POST', path: `${B}/wa/your-look`, tag: 'whatsapp-growth', summary: 'Send the customer their "your look" photo (only with their consent)', mcp: 'wa_send_your_look',
   body: z.object({ customer_id: zId, media_url: z.string().url(), consent: z.boolean() }), handler: ({ ctx, bid, body }) => wa.sendYourLook(ctx, bid, body) });
+
+// ───────── WhatsApp catalogue (spec §7, §22 G7) ─────────
+route({ method: 'GET', path: '/wa/feed/:bid/products.csv', tag: 'whatsapp-catalogue', summary: 'Public product feed for Meta Commerce Manager (services, retail, memberships) built live from the menu', public: true, raw: true, noTx: true,
+  handler: async ({ params }) => {
+    const bid = params.bid;
+    wa.assertFeedBusiness(bid);
+    const feed = await core.withTx(core.SYSTEM, async (ctx) => {
+      const f = await core.flags(ctx, bid);
+      if (!f['whatsapp.catalogue']) throw core.notFound('Feed');
+      return wa.productFeed(ctx, bid);
+    });
+    return new Response(feed.csv, { headers: { 'content-type': 'text/csv; charset=utf-8', 'cache-control': 'public, max-age=900' } });
+  } });
+route({ method: 'GET', path: `${B}/wa/catalogue`, tag: 'whatsapp-catalogue', summary: 'Catalogue status: feed URL, item count, in sync or not, last sync result', mcp: 'wa_catalogue_status', handler: ({ ctx, bid }) => wa.catalogStatus(ctx, bid) });
+route({ method: 'PUT', path: `${B}/wa/catalogue`, tag: 'whatsapp-catalogue', summary: 'Set the provider catalogue id (ChatSync whatsapp_catalog_id) for this salon', mcp: 'wa_set_catalogue',
+  body: z.object({ catalog_id: z.string().min(1).max(64).nullable() }), handler: ({ ctx, bid, body }) => wa.setCatalog(ctx, bid, body.catalog_id) });
+route({ method: 'POST', path: `${B}/wa/catalogue/sync`, tag: 'whatsapp-catalogue', summary: 'Sync the catalogue now and pull new catalogue orders', mcp: 'wa_sync_catalogue',
+  handler: async ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'catalogue.write'); return { sync: await wa.syncCatalog(ctx, bid, { force: true }), orders: await wa.pollCatalogOrders(ctx, bid) }; } });
+
+// ───────── Metrics, reports, Control Centre (spec §10) ─────────
+route({ method: 'GET', path: `${B}/wa/metrics`, tag: 'whatsapp-metrics', summary: 'WhatsApp results: messages and cost by category, delivered/read/replied, chat bookings and revenue, first-reply time, bot containment and drop-off, recovered bookings, no-shows, referrals, reviews, opt-outs, uplift vs hold-out, ROI, AI spend, number health', mcp: 'wa_metrics',
+  query: z.object({ from: z.string().optional(), to: z.string().optional(), days: z.coerce.number().int().min(1).max(365).optional() }),
+  handler: ({ ctx, bid, query }) => { core.requirePerm(ctx, bid, 'dashboard.read'); return query.from && query.to ? wa.waMetrics(ctx, bid, query.from, query.to) : wa.waDashboard(ctx, bid, query.days ?? 30); } });
+route({ method: 'GET', path: `${A}/wa/overview`, tag: 'whatsapp-metrics', summary: 'Control Centre: every client\'s WhatsApp health and results with alerts, network totals, best journeys to roll out, Mode A cost per salon', mcp: 'wa_agency_overview',
+  query: z.object({ days: z.coerce.number().int().min(1).max(365).optional() }), handler: ({ ctx, params, query }) => wa.agencyWhatsApp(ctx, params.aid, query.days) });
+route({ method: 'POST', path: `${B}/wa/owner-assistant`, tag: 'whatsapp-metrics', summary: 'Ask the owner assistant a question (same answers the owner gets on WhatsApp; actions become approvals)', mcp: 'wa_owner_assistant',
+  body: z.object({ text: z.string().min(2).max(300) }), handler: async ({ ctx, bid, body }) => { core.requirePerm(ctx, bid, 'dashboard.read'); return { answer: await wa.ownerAnswer(ctx, bid, body.text) }; } });
