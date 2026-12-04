@@ -2,6 +2,16 @@
 
 Status: planning only. No code yet.
 Scope: the app as one part of VectorScale's Basic and Premium salon subscriptions.
+Platform context: salons are the first vertical of VectorScale Business OS — see
+`docs/platform/PLATFORM_PLAN.md` (shared core, one database, site control, API/MCP, NFC/QR, spin-offs).
+
+**Decisions so far**
+- Covers all salon types: unisex, women's beauty parlours, men's, bridal/makeup studios.
+- English only (all UI text kept in one strings file).
+- WhatsApp chatbot is built by VectorScale separately on each client's number — **not part of this app**;
+  the app exposes API + webhooks the chatbot uses.
+- Hosting: `vectorscale.in/<salon-slug>` by default; movable to the client's own domain.
+- GST and every other feature are switches, set centrally by the agency or by the salon where allowed.
 
 ---
 
@@ -47,7 +57,8 @@ Assumptions to validate with the first pilot salons:
 - Many small salons are **not GST-registered**; some are.
 - Customers will share their phone number readily **if there is a reason** (loyalty points, digital
   bill, birthday offer).
-- Hindi / Hinglish is often more comfortable than English for staff and customers.
+- Bridal/makeup studios work differently: high-value bookings fixed weeks ahead, trials, **advance
+  payments**, several people in one booking (bride + family), sometimes at the venue.
 
 ---
 
@@ -58,7 +69,7 @@ Assumptions to validate with the first pilot salons:
 | Moment | Today | What the app/service gives |
 |---|---|---|
 | Discovers salon | Google Maps, Instagram, word of mouth | GBP + SEO + Instagram (agency services) all point to **one salon page** with a tracked link |
-| Asks price / books | Calls or WhatsApps, waits for reply | **WhatsApp chatbot** answers prices/timings from the salon's menu, takes a **booking request** |
+| Asks price / books | Calls or WhatsApps, waits for reply | **WhatsApp chatbot** (built separately by VectorScale) answers from the salon's menu via the app's API and creates a **booking request** in the app |
 | Visits | Waits, gets service | Recognised by phone number; stylist knows preferences (notes) |
 | Pays | Cash/UPI, paper bill or none | **Digital bill on WhatsApp** with loyalty balance |
 | After visit | Nothing | One WhatsApp: thank you + **Google review link** + "something wrong? tell the owner" |
@@ -124,7 +135,7 @@ billing), and generate the monthly report that justifies renewal.
 |---|---|---|
 | Google Business Manager | Profile, posts, photos, Q&A | Booking link + review link on GBP point to app's tracked links; rating/review count shown in dashboard |
 | AI Engine Listing / SEO | Content, citations, schema | Website is generated from the app's **salon profile** (services, prices, stylists, hours, reviews) with structured data — one source of truth |
-| WhatsApp Chatbot | Bot flows, tone | Bot reads services/prices/hours from salon profile; booking requests and enquiries land in the app |
+| WhatsApp Chatbot | Built and run by VectorScale on the client's number | App provides API (menu, prices, hours, create customer/booking request/lead) + webhooks |
 | WhatsApp Lead Mgmt & Retention | Campaign strategy | Leads list, revisit reminders, win-back lists — all driven by app data |
 | Birthday / Festival / Offers | Festival calendar, creatives, copy | Customer list + birthdays + consent from the app; sending through the app's message layer |
 | Organic Google Review Boosting | Strategy, GBP replies | Post-visit review message triggered by every bill; NFC/QR taps counted |
@@ -133,8 +144,7 @@ billing), and generate the monthly report that justifies renewal.
 | Website | Design | Salon page + booking request form, fed by the salon profile |
 | App | — | Customer-facing salon web app (PWA) + staff app |
 | Owner's Dashboard | Monthly review call | Operations + **VectorScale impact** section |
-| **Premium:** Chatbot on own number | Meta verification for client number | Same bot, different number — a configuration switch, not new code |
-| **Premium:** Branded App | — | Same PWA with salon's own domain, name, icon (optionally a Play Store listing) |
+| **Premium:** Branded App | — | Same PWA under the salon's name and icon at `vectorscale.in/<slug>` (or their domain), "Crafted by VectorScale" credit |
 | **Premium:** WhatsApp Shop | Catalogue setup | Services/products synced from salon profile to WhatsApp catalogue (phase 2) |
 | **Premium:** NFC Tap Card | Printing, placement | Card points to a VectorScale redirect URL → smart tap page; taps counted |
 
@@ -165,14 +175,18 @@ Two design decisions follow from this table:
 - Customer lookup by phone number; quick add (name; birthday optional — "for your birthday gift").
 - Duplicate detection on phone number.
 - New bill: services (+ stylist per line), products as free-text lines, discount (amount + reason),
-  loyalty redemption, payment mode (cash / UPI / card / split), optional GST invoice format.
+  loyalty redemption, payment mode (cash / UPI / card / split), GST invoice when the GST switch is on.
 - Bill saved → digital bill sent on WhatsApp automatically.
 - Edit/cancel a saved bill only with a reason; owner is notified (audit log).
 - Simple appointment register: date, time, customer, service, stylist (optional);
   status booked → arrived → completed (opens bill) / no-show.
 - **Booking requests inbox**: requests from chatbot/website appear here; receptionist confirms or
   proposes another time with one tap; customer gets WhatsApp confirmation; reminder before the visit.
-- Customer notes (preferences, "likes short fade", allergies).
+- **Advance payments** on a booking (bridal, makeup, packages): amount received, mode, adjusted in
+  the final bill. Booking can hold several people and an event date.
+- Customer notes (preferences, "likes short fade", allergies, skin type).
+- **Send link** button on a customer: sends review / loyalty card / booking link on WhatsApp (for
+  customers whose phones can't tap or scan).
 - Daily closing: system shows totals by payment mode; receptionist enters cash counted; difference
   recorded and sent to owner.
 
@@ -189,16 +203,15 @@ Two design decisions follow from this table:
 **D. Customer-facing (no install, no login)**
 - Salon page: services and prices, hours, map, WhatsApp, Instagram, reviews, booking request form.
 - My loyalty card page (opened from the WhatsApp bill link): points/stamps, past visits.
-- Tap/QR page (used by NFC card): leave a Google review, follow on Instagram, view loyalty card,
-  save salon contact.
+- Tap/QR page (NFC card, standee, mirror stickers): Google review, Instagram, loyalty card (secure
+  link via WhatsApp), pay by UPI, save contact, WhatsApp us, price list. Works on every phone: NFC tap,
+  QR scan, printed short link, or receptionist's "Send link". Details in platform plan §7.
 
-**E. WhatsApp chatbot (basic)**
-- Answers price / timing / location questions from the salon profile.
-- Takes booking requests (service, day, preferred time) → booking requests inbox.
-- Conversations that don't end in a request → lead in a follow-up list (with source).
-- Hands over to a human when stuck.
-- Basic plan: runs on VectorScale's shared number; each salon's entry links carry a salon code so the
-  bot knows which salon the customer means. Premium: client's own number.
+**E. Chatbot connection (the bot itself is built separately)**
+- API for the bot: read menu/prices/hours/offers; create customer, booking request, lead.
+- Webhooks to the bot: booking confirmed, bill created (if the bot sends messages).
+- Enquiries that don't become bookings appear as leads in the follow-up list (with source).
+- App messages (bills, reminders, wishes) go out through the same WhatsApp number/provider as the bot.
 
 **F. Owner dashboard** — see section 6.
 
@@ -303,7 +316,9 @@ These are cheap to do now and expensive to retrofit:
 4. **Tracked link / redirect service.** All QR, NFC, Instagram, GBP and campaign links. The basis of
    all attribution.
 5. **Customer identity = phone number** (normalised), with merge for duplicates.
-6. **Salon profile as single source of truth** for website, chatbot, billing, catalogue.
+6. **Salon profile as single source of truth** for website, chatbot (via API), billing, catalogue.
+10. **Generic core names** (catalogue item, staff, booking, order) so restaurants, cafés, bakeries and
+    clinics reuse the same core — see platform plan §2.3.
 7. **Plan / feature flags** per salon (Basic, Premium, add-ons).
 8. **Audit log** for edits, cancellations, discounts.
 9. **One PWA, role-based views** (customer pages, counter, owner, agency) rather than separate apps.
@@ -356,12 +371,10 @@ customers returned after reminders, owner opens summary daily.
 
 ## 12. Open questions for VectorScale
 
-1. **NFC Tap Card features** — the list stopped at "Rating". What else should a tap do (Instagram
-   follow, save contact, loyalty card, payment, menu)?
-2. **"App" (Basic) vs "Branded App" (Premium)** — proposed: Basic = salon page under a VectorScale
-   address; Premium = salon's own domain, name and icon (optionally Play Store). Agree?
-3. **Basic WhatsApp chatbot** — confirm it runs on one VectorScale number shared across Basic salons.
-4. **Target salons** — unisex / ladies' parlour / men's; city tier; do they already use billing software?
-5. **Language** — Hindi/Hinglish UI and message templates needed from day one?
-6. **GST** — how many target salons are GST-registered?
-7. **Prepaid packages / memberships** — how common in your clients? (Decides whether it moves into MVP.)
+Answered: NFC/QR (designed in platform plan §7), branded app & hosting, chatbot (external), salon types
+(all), language (English), GST (switch).
+
+Still open:
+1. Which WhatsApp provider/tool the chatbot uses (app messages must go through the same number).
+2. Basic plan: messages from the client's own number or a shared VectorScale number?
+3. How common are prepaid packages / memberships with your clients? (Decides whether they move into MVP.)
