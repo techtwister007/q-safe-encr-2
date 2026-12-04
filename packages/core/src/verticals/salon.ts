@@ -27,8 +27,8 @@ const baseSections = [
   { id: 'faq', type: 'faq', enabled: true, props: { title: 'FAQ' } },
 ];
 
-/** Default palette of the Rose template (also its registry entry on the server). Muted and primary are tuned to pass AA contrast. */
-export const ROSE_COLORS = { primary: '#C0525A', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' };
+/** Default palette of the Rose template (also its registry entry on the server). Muted is tuned to pass AA contrast; text on the soft primary uses the derived deeper shade where it is small. */
+export const ROSE_COLORS = { primary: '#D9777B', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' };
 
 export const roseSiteTemplate = {
   key: 'salon-rose', name: 'Rose', vertical: 'salon',

@@ -216,7 +216,7 @@ describe('Rose pages', () => {
     expect((await call('GET', '/static/../package.json')).status).toBe(404);
     const t = await call('GET', '/api/v1/ui-templates', { cookie: agencyCookie });
     expect(t.json[0]).toMatchObject({ key: 'rose', site_template: 'salon-rose' });
-    expect(t.json[0].default_palette.primary).toBe('#C0525A');
+    expect(t.json[0].default_palette.primary).toBe('#D9777B');
   });
   it('the registry has every required screen', () => {
     for (const t of Object.values(UI_TEMPLATES)) for (const s of ['welcome', 'home', 'login', 'services', 'service', 'stylist', 'time', 'summary', 'confirmed', 'appointments', 'profile', 'offers', 'gallery', 'reviews', 'faq', 'about']) expect(t.module.screens[s], `${t.key}.${s}`).toBeTypeOf('function');

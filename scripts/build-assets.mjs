@@ -15,7 +15,7 @@ const pkgDir = (name) => path.dirname(require.resolve(`${name}/package.json`));
 // fonts: latin for text, latin-ext because it carries the rupee sign
 const fontDir = path.join(pkgDir('@fontsource/poppins'), 'files');
 fs.mkdirSync(path.join(out, 'fonts'), { recursive: true });
-for (const w of [400, 500, 600]) for (const set of ['latin', 'latin-ext']) {
+for (const w of [400, 500, 600, 700]) for (const set of ['latin', 'latin-ext']) {
   fs.copyFileSync(path.join(fontDir, `poppins-${set}-${w}-normal.woff2`), path.join(out, 'fonts', `poppins-${set}-${w}.woff2`));
 }
 fs.copyFileSync(path.join(pkgDir('@fontsource/poppins'), 'LICENSE'), path.join(out, 'fonts', 'OFL-Poppins.txt'));

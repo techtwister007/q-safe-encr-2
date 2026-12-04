@@ -38,8 +38,9 @@ export function serviceRow(p: PageData, i: any, idx = 0) {
 export function offerLabel(o: any) { return o.kind === 'percent' ? `${o.value}% off` : `${rs(o.value)} off`; }
 
 export function offerBanner(p: PageData, o: any, idx = 0) {
-  const valid = o.valid_to ? `Valid till ${new Date(o.valid_to).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'Limited time';
-  return `<div class="banner rise" style="--i:${idx}"><div class="eyebrow">${esc(valid)}</div><h3>${esc(o.name)}</h3>${o.name.toLowerCase().includes(offerLabel(o).toLowerCase()) && !o.min_bill_paise ? '' : `<div>${esc(offerLabel(o))}${o.min_bill_paise ? ` on bills over ${rs(o.min_bill_paise)}` : ''}</div>`}
+  const valid = o.valid_to ? `Valid till ${new Date(o.valid_to).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : 'This week only';
+  const detail = o.name.toLowerCase().includes(offerLabel(o).toLowerCase()) && !o.min_bill_paise ? '' : `<div class="sub">${esc(offerLabel(o))}${o.min_bill_paise ? ` on bills over ${rs(o.min_bill_paise)}` : ''}</div>`;
+  return `<div class="banner rise" style="--i:${idx}"><img class="art" src="/static/art/banner.svg" alt="" loading="lazy" decoding="async"><div class="eyebrow">${esc(valid)}</div><h3>${esc(o.name)}</h3>${detail}
     <div class="code">${icon('ticket', 'sm')} ${esc(o.code)}</div><div><a class="btn" href="${p.base}/services" data-book>Book now ${icon('arrow-right', 'sm')}</a></div></div>`;
 }
 

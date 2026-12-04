@@ -112,14 +112,22 @@ export function autoFixPalette(colors, rules = CONTRAST_RULES) {
 export function deriveTokens(c) {
   const primary = c.primary, surface = c.surface || '#ffffff', bg = c.background || surface;
   const accent = c.accent || primary;
+  // text on big, bold primary fills only needs 3:1 (large text); small text sits on the deeper shade, which gets 4.5:1
+  // mid-tone colours (rose, sage) keep white text on a slightly deeper shade; light colours (yellow) use dark text as they are
+  const whiteWorks = contrast(primary, '#ffffff') >= 2.2;
+  const onSmall = whiteWorks ? '#ffffff' : onColor(primary);
+  const onLarge = contrast(primary, '#ffffff') >= 3 ? '#ffffff' : onSmall;
+  const deep = ensureContrast(primary, [onSmall], 4.5);
   return {
     'primary-soft': mix(primary, bg, 0.82),
-    'primary-strong': mix(primary, '#000000', 0.14),
-    'on-primary': onColor(primary),
+    'primary-deep': deep,
+    'primary-strong': mix(deep, '#000000', 0.12),
+    'on-primary': onLarge,
+    'on-primary-deep': onSmall,
     'primary-ink': ensureContrast(primary, [surface, bg, mix(primary, bg, 0.82)], 4.5),
     'accent-ink': ensureContrast(accent, [surface, bg], 4.5),
     'on-accent': onColor(accent),
-    'border': mix(c.text || '#000000', bg, 0.88),
+    'border': mix(c.text || '#000000', bg, 0.9),
     'surface-alt': mix(surface, primary, 0.06),
     'focus': ensureContrast(primary, [surface, bg], 3),
     'shadow': mix(primary, '#000000', 0.5),

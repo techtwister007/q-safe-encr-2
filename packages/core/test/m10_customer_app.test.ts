@@ -48,6 +48,9 @@ describe('palette', () => {
     expect(palette.contrast('#000000', '#ffffff')).toBeCloseTo(21, 0);
     expect(palette.onColor('#FFD400')).toBe('#1b1517');
     expect(palette.onColor('#C0525A')).toBe('#ffffff');
+    const soft = palette.deriveTokens({ primary: '#D9777B', surface: '#FFFFFF', background: '#FDF2F2', text: '#2B2224', accent: '#C2185B' });
+    expect(soft['on-primary']).toBe('#ffffff'); // large text on the soft rose
+    expect(palette.contrast(soft['primary-deep'], '#ffffff')).toBeGreaterThanOrEqual(4.5); // small text on the deeper shade
   });
   it('default Rose palette passes AA', () => {
     const r = palette.checkPalette({ primary: '#C0525A', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' });
