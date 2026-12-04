@@ -65,3 +65,31 @@ route({ method: 'POST', path: `${B}/wa/simulate`, tag: 'whatsapp-engine', summar
   } });
 route({ method: 'GET', path: `${B}/wa/simulate/transcript`, tag: 'whatsapp-engine', summary: 'Simulator transcript for a phone',
   query: z.object({ phone: z.string(), since: z.string().optional() }), handler: ({ ctx, bid, query }) => wa.simulatorTranscript(ctx, bid, query.phone, query.since ?? null) });
+
+// ───────── Templates (spec §4, §22 G4) ─────────
+const A = '/agencies/:aid';
+route({ method: 'GET', path: '/wa/templates', tag: 'whatsapp-templates', summary: 'Template library (VectorScale + a salon\'s wording overrides), newest versions first', mcp: 'wa_list_templates',
+  query: z.object({ business_id: zId.optional(), key: z.string().optional() }), handler: ({ ctx, query }) => wa.listLibrary(ctx, query) });
+route({ method: 'POST', path: '/wa/templates', tag: 'whatsapp-templates', summary: 'New template version (templates cannot be edited, so a change is a new versioned name). With business_id: a per-salon wording override (Mode B). Old version keeps sending until the new one is approved', mcp: 'wa_save_template_version',
+  body: z.object({ key: z.string(), variant: z.enum(['A', 'B']), body: z.string().min(5).max(1024), business_id: zId.nullable().optional(), category: z.enum(['MARKETING', 'UTILITY', 'AUTHENTICATION']).optional(), header_text: z.string().max(60).nullable().optional(), footer: z.string().max(60).nullable().optional(), ab: z.string().max(8).nullable().optional(), force: z.boolean().optional() }),
+  handler: ({ ctx, body }) => wa.saveTemplateVersion(ctx, body as any) });
+route({ method: 'POST', path: '/wa/templates/lint', tag: 'whatsapp-templates', summary: 'Check template wording (category discipline, variables, limits) and get a compliant suggestion for a rejection', mcp: 'wa_lint_template',
+  body: z.object({ body: z.string(), category: z.enum(['MARKETING', 'UTILITY', 'AUTHENTICATION']), rejected_reason: z.string().nullable().optional() }),
+  handler: async ({ body }) => ({ problems: wa.lintTemplate(body), ...wa.suggestCompliantWording(body.body, body.rejected_reason ?? null, body.category) }) });
+route({ method: 'GET', path: `${B}/wa/templates/status`, tag: 'whatsapp-templates', summary: 'Approval status of every template on the salon\'s number (pending / approved / rejected with reason / paused)', mcp: 'wa_template_status',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'outbox.read'); return wa.templateStatusBoard(ctx, { business_id: bid }); } });
+route({ method: 'POST', path: `${B}/wa/templates/submit`, tag: 'whatsapp-templates', summary: 'Submit templates not yet submitted to the salon\'s number', mcp: 'wa_submit_templates',
+  body: z.object({ keys: z.array(z.string()).optional() }), handler: ({ ctx, bid, body }) => wa.submitTemplatesForBusiness(ctx, bid, body) });
+route({ method: 'POST', path: `${A}/wa/templates/bulk-submit`, tag: 'whatsapp-templates', summary: 'Submit templates to many salon numbers at once (dry_run to preview; AI agents may need approval)', mcp: 'wa_bulk_submit_templates',
+  body: z.object({ business_ids: z.array(zId).optional(), keys: z.array(z.string()).optional(), include_shared: z.boolean().optional() }),
+  handler: ({ ctx, params, body }) => wa.bulkSubmitTemplates(ctx, params.aid, body) });
+route({ method: 'POST', path: '/wa/templates/sync-status', tag: 'whatsapp-templates', summary: 'Fetch template statuses from the providers now', noTx: true,
+  handler: ({ actor }) => { platformOnly(actor); return wa.syncTemplateStatuses(); } });
+route({ method: 'POST', path: '/wa/templates/library-sync', tag: 'whatsapp-templates', summary: 'Add library templates for any new message types (platform admin)',
+  handler: ({ ctx, actor }) => { platformOnly(actor); return wa.syncLibrary(ctx); } });
+
+// ───────── Approval policy (spec §20.3) ─────────
+route({ method: 'GET', path: `${A}/wa/approval-policy`, tag: 'whatsapp-engine', summary: 'What AI agents may do directly and what needs a human approval', mcp: 'wa_get_approval_policy',
+  handler: ({ ctx, params }) => wa.getPolicy(ctx, params.aid) });
+route({ method: 'PUT', path: `${A}/wa/approval-policy/:action`, tag: 'whatsapp-engine', summary: 'Change the approval policy for one action type (human admins only); mode null resets to the default',
+  body: z.object({ mode: z.enum(['direct', 'approval']).nullable() }), handler: ({ ctx, params, body }) => wa.setPolicy(ctx, params.aid, params.action, body.mode) });

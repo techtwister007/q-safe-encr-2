@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
-import { one, q, requirePerm, SYSTEM, withTx, type Ctx } from '../context.ts';
+import { hasAgencyPerm, one, q, requirePerm, SYSTEM, withTx, type Ctx } from '../context.ts';
+import { registerApprovalExecutor, requestApproval } from '../services/approvals.ts';
+import { agentNeedsApproval } from './policy.ts';
 import { badRequest, forbidden, notFound } from '../errors.ts';
 import { audit } from '../services/audit.ts';
 import { emit } from '../services/events.ts';
@@ -227,3 +229,26 @@ export async function getTemplateByName(ctx: Ctx, name: string) {
   if (!t) throw notFound('Template');
   return t;
 }
+
+/**
+ * Bulk submit across salons (spec §4.1), same shape as core's bulk operations: preview with dry_run, apply
+ * (AI agents need approval when the policy says so, or for more than 5 salons), results per number.
+ */
+export async function bulkSubmitTemplates(ctx: Ctx, agencyId: string, input: { business_ids?: string[]; keys?: string[]; include_shared?: boolean }) {
+  if (!hasAgencyPerm(ctx, agencyId, 'agency.write') && !ctx.actor.platform) throw forbidden();
+  const bizs = await q(ctx, `SELECT id, name FROM businesses WHERE agency_id = $1 AND status = 'active' ${input.business_ids?.length ? 'AND id = ANY($2)' : ''} ORDER BY name`, input.business_ids?.length ? [agencyId, input.business_ids] : [agencyId]);
+  const numbers: { number_id: string; label: string }[] = [];
+  for (const b of bizs) {
+    const n = await one<NumberRow>(ctx, `SELECT * FROM wa.numbers WHERE business_id = $1 AND status IN ('connected','pending') ORDER BY status = 'connected' DESC LIMIT 1`, [b.id]);
+    if (n) numbers.push({ number_id: n.id, label: b.name });
+  }
+  if (input.include_shared && ctx.actor.platform) for (const n of await q(ctx, `SELECT id FROM wa.numbers WHERE business_id IS NULL AND status IN ('connected','pending')`)) numbers.push({ number_id: n.id, label: 'Shared number (Mode A)' });
+  if (await agentNeedsApproval(ctx, agencyId, 'template.submit', numbers.length)) {
+    const ap = await requestApproval(ctx, { agency_id: agencyId, type: 'wa.templates.bulk_submit', approver_level: 'agency', summary: `Submit WhatsApp templates${input.keys?.length ? ` (${input.keys.join(', ')})` : ''} to ${numbers.length} numbers`, payload: { agency_id: agencyId, input } });
+    return { approval_required: true, approval_id: ap.id, numbers: numbers.length };
+  }
+  const results = [];
+  for (const n of numbers) results.push({ ...n, ...(await submitTemplatesForNumber(ctx, n.number_id, { keys: input.keys })) });
+  return { numbers: numbers.length, submitted: results.reduce((a, r) => a + r.submitted, 0), results };
+}
+registerApprovalExecutor('wa.templates.bulk_submit', (ctx, p: any) => bulkSubmitTemplates(ctx, p.agency_id, p.input));

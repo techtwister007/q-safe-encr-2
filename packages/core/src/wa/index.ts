@@ -8,3 +8,4 @@ export * from './templates.ts';
 export * from './outbox.ts';
 export * from './inbound.ts';
 export * from './engine.ts';
+export * from './policy.ts';
