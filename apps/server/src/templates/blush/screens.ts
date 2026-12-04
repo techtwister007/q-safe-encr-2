@@ -1,7 +1,7 @@
 import { esc, rs, priceLabel, durationLabel, time12, dateLabel, monthLabel, monthShort, initials, mapUrl, qs } from '../shared/format.ts';
 import { icon, iconForService } from '../shared/icons.ts';
 import type { PageData, Rendered, Screen } from '../types.ts';
-import { appBar, cartBlock, avatar, backBtn, bookHref, creditLine, ctaBar, empty, flatItems, hoursTable, mapCard, media, offerBanner, offerLabel, rating, serviceRow, stepBar } from './parts.ts';
+import { appBar, cartBlock, avatar, backBtn, bookHref, creditLine, ctaBar, empty, flatItems, hoursTable, mapCard, media, offerBanner, offerLabel, rating, serviceRow, stepBar } from '../shared/parts.ts';
 
 const content = (p: PageData) => p.d.site?.doc?.content ?? {};
 const welcomeCopy = (p: PageData) => {
@@ -79,7 +79,7 @@ function websiteSection(p: PageData, s: any): string {
   }
 }
 
-function websiteDesktop(p: PageData) {
+export function websiteDesktop(p: PageData) {
   const c = welcomeCopy(p), img = heroImage(p), rep = p.d.reputation;
   const items = flatItems(p.d.menu);
   const hero = `<section class="dhero"><div><h1 class="rise">${c.html}</h1><p class="sub rise" style="--i:1">${esc(c.sub)}</p>

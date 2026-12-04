@@ -1,5 +1,5 @@
-import { esc, rs, priceLabel, durationLabel, initials, qs } from '../shared/format.ts';
-import { icon, iconForService } from '../shared/icons.ts';
+import { esc, rs, priceLabel, durationLabel, initials, qs } from './format.ts';
+import { icon, iconForService } from './icons.ts';
 import type { PageData } from '../types.ts';
 
 /** Image with a shimmer while it loads, or a tasteful gradient placeholder with an icon when there is no photo. */
@@ -64,7 +64,11 @@ export function mapCard(href: string | null, address: string | null, label = 'Ge
 }
 
 export function stepBar(n: 1 | 2 | 3, label: string) {
-  return `<div class="steps-label">Step ${n} of 3 · ${esc(label)}</div><div class="steps" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>`;
+  // two looks in one markup: a segmented bar (Blush) and a dotted stepper with names (Orchid); each template's CSS shows its own
+  const names = ['Services', 'Expert and time', 'Confirm'];
+  const state = (i: number) => (i === 0 ? 'done' : i === 1 ? (n > 2 ? 'done' : 'now') : n === 3 ? 'now' : 'next');
+  return `<div class="steps-label">Step ${n} of 3 · ${esc(label)}</div><div class="steps" aria-hidden="true">${[1, 2, 3].map((i) => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>
+  <ol class="ostep" aria-label="Booking steps">${names.map((nm, i) => `<li class="st ${state(i)}"${state(i) === 'now' ? ' aria-current="step"' : ''}><i>${state(i) === 'done' ? icon('check') : ''}</i>${nm}</li>`).join('')}</ol>`;
 }
 
 export function backBtn(href: string, label = 'Back') {

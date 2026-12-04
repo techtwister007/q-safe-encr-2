@@ -129,6 +129,51 @@ describe('customer app over HTTP', () => {
   });
 });
 
+describe('Orchid pages', () => {
+  let slug = '';
+  let d2: any;
+  beforeAll(async () => {
+    d2 = await sys((ctx) => core.setupDemoSalon(ctx, w.b.id));
+    slug = (await sys((ctx) => core.one(ctx, 'SELECT slug FROM businesses WHERE id = $1', [w.b.id]))).slug;
+    await sys((ctx) => core.setSiteTemplate(ctx, w.b.id, 'salon-orchid'));
+    await sys((ctx) => core.publishSite(ctx, w.b.id));
+  });
+  it('lists both templates for the Control Centre', async () => {
+    const t = await call('GET', '/api/v1/ui-templates', { cookie: agencyCookie });
+    expect(t.json.map((x: any) => x.key).sort()).toEqual(['blush', 'orchid']);
+    const o = t.json.find((x: any) => x.key === 'orchid');
+    expect(o.tokens.map((x: any) => x.key)).toContain('primary_2');
+    expect(o.presets.length).toBeGreaterThan(3);
+  });
+  it('renders every screen server-side with the violet tokens, five tabs, no emoji and no dollar sign', async () => {
+    for (const p of ['', '/welcome', '/login', '/services', '/offers', '/gallery', '/reviews', '/faq', '/about', '/appointments', '/profile', '/offline']) {
+      const r = await call('GET', `/${slug}${p}`);
+      expect(r.status, p).toBe(200);
+      expect(r.text, p).toContain('/static/t/orchid.css');
+      expect(r.text, p).toContain('--primary-2:#A178F5');
+      expect(r.text, p).not.toMatch(/\p{Extended_Pictographic}/u);
+      expect(r.text.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ''), p).not.toMatch(/\$\d/);
+    }
+    const home = await call('GET', `/${slug}`);
+    expect((home.text.match(/<nav class="bottom-nav"[\s\S]*?<\/nav>/)![0].match(/<a /g) ?? []).length).toBe(5);
+  });
+  it('experts and time share one screen; /book/stylist leads there', async () => {
+    const r = await call('GET', `/${slug}/book/stylist?cart=${d2.facial.id}`);
+    expect(r.status).toBe(302);
+    expect(r.headers.get('location')).toContain('/book/time');
+    const t = await call('GET', `/${slug}/book/time?cart=${d2.facial.id}`);
+    expect(t.text).toContain('Select experts');
+    expect(t.text).toContain('Anyone');
+  });
+  it('colour overrides including the gradient colour reach the page', async () => {
+    await call('PATCH', `/api/v1/businesses/${w.b.id}/site/draft`, { cookie: agencyCookie, body: { overrides: { theme: { colors: { primary_2: '#FF8800', primary: '#5B2DB0' } } } } });
+    await call('POST', `/api/v1/businesses/${w.b.id}/site/publish`, { cookie: agencyCookie, body: {} });
+    const r = await call('GET', `/${slug}/services`);
+    expect(r.text).toContain('--primary-2:#FF8800');
+    expect(r.text).toContain('--primary:#5B2DB0');
+  });
+});
+
 describe('Blush pages', () => {
   const paths = ['/glamour', '/glamour/welcome', '/glamour/login', '/glamour/services', '/glamour/offers', '/glamour/gallery', '/glamour/reviews', '/glamour/faq', '/glamour/about', '/glamour/appointments', '/glamour/profile', '/glamour/offline'];
   let slug = '';
@@ -217,6 +262,25 @@ describe('Blush pages', () => {
     const t = await call('GET', '/api/v1/ui-templates', { cookie: agencyCookie });
     expect(t.json[0]).toMatchObject({ key: 'blush', site_template: 'salon-blush' });
     expect(t.json[0].default_palette.primary).toBe('#D9777B');
+  });
+  it('books several services at once over HTTP, in one visit with one stylist', async () => {
+    const c = await customerCookie();
+    const date = nextMonday();
+    const items = [{ item_id: d.facial.id }, { item_id: d.beard.id }];
+    const slots = await call('GET', `/api/v1/public/${A()}/availability/slots?cart=${d.facial.id},${d.beard.id}&date=${date}`);
+    expect(slots.json.duration_min).toBe(75);
+    const q = await call('POST', `/api/v1/public/${A()}/quote`, { cookie: c, body: { items } });
+    expect(q.json.subtotal_paise).toBe(165000);
+    const b = await call('POST', `/api/v1/public/${A()}/bookings`, { cookie: c, body: { items, start_at: slots.json.slots[3].start_at } });
+    expect(b.status).toBe(200);
+    expect(b.json.services).toBe('Facial, Beard trim');
+    expect(b.json.cart).toHaveLength(2);
+    // the flow pages accept the same cart in the link
+    const stylist = await call('GET', `/${slug}/book/stylist?cart=${d.facial.id},${d.beard.id}`);
+    expect(stylist.text).toContain('Add another service');
+    expect((stylist.text.match(/class="cartrow"/g) ?? []).length).toBe(2);
+    const detail = await call('GET', `/${slug}/service/${d.spa.id}?cart=${d.facial.id}`);
+    expect(detail.text).toContain('Add to booking');
   });
   it('the registry has every required screen', () => {
     for (const t of Object.values(UI_TEMPLATES)) for (const s of ['welcome', 'home', 'login', 'services', 'service', 'stylist', 'time', 'summary', 'confirmed', 'appointments', 'profile', 'offers', 'gallery', 'reviews', 'faq', 'about']) expect(t.module.screens[s], `${t.key}.${s}`).toBeTypeOf('function');

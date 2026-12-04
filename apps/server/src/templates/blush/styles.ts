@@ -367,4 +367,5 @@ details.faq summary .ic{transition:transform .25s var(--ease);color:var(--primar
 .iconbtn.sm{width:44px;height:44px;margin-right:-10px;box-shadow:none;background:transparent}
 .addmore{display:flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:2px 0;font-weight:600;color:var(--primary-ink)}
 .cart.compact .thumb.sm{display:none}
+.ostep{display:none}
 `;

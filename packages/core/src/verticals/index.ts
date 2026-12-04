@@ -1,5 +1,5 @@
 import { salonDefaultTemplate, salonLabels, salonSiteTemplates, salonTaxonomy } from './salon.ts';
-export { BLUSH_COLORS } from './salon.ts';
+export { BLUSH_COLORS, ORCHID_COLORS } from './salon.ts';
 
 export interface VerticalDef {
   key: string;

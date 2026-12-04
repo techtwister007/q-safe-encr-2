@@ -20,6 +20,7 @@
     "visual": "node scripts/visual.cjs --out test-results/visual"
   },
   "devDependencies": {
+    "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@fontsource/poppins": "^5.3.0",
     "@types/node": "^26.6.11",
     "@types/pdfkit": "^0.17.7",

@@ -35,6 +35,19 @@ Behaviour (OTP login, slot picker, confirm booking, cancel, consent switch, filt
    New icons: add the Lucide name to `scripts/build-assets.mjs` and run `npm run assets`.
 6. Add preview images `apps/server/static/templates/<key>-mobile.webp` and `-desktop.webp` (take them from the visual run).
 
+## 2b. How the two existing templates are built
+
+- **Blush** (`templates/blush/`) is the full reference: its own stylesheet, markup for every screen and its own shell.
+- **Orchid** (`templates/orchid/`) shows the shortcut: it keeps the Blush *markup* for screens that only need a different
+  look (appointments, profile, offers, bill, ...), writes its own markup where the layout differs (home, services grid,
+  experts and time on one screen, ticket) and ships its own stylesheet (`base.ts` is a copy of the structural CSS, `styles.ts`
+  is the look). A new template can do the same, or write every screen itself.
+- Small shared building blocks (media, avatar, cart block, step bar) live in `templates/shared/parts.ts`.
+- A screen may return `{ redirect: url }` (Orchid sends `/book/stylist` to the combined experts-and-time page).
+- **Several services in one booking** is part of the flow, not of the look. Links carry `cart=item:variant:addon+addon,item2`
+  (`core.parseCart` / `cartToString`); `x.cartView` gives the rows, the remove links and the "add another" link. Blush adds
+  services through the URL; Orchid also has a "+" button that keeps the choice in the browser (`data-cart-add`, `#cartbar`).
+
 ## 3. Rules
 
 - **Tokens only.** No hard-coded brand colours in CSS. Use `--primary`, `--primary-soft`, `--primary-strong`, `--primary-ink`
@@ -51,7 +64,7 @@ Behaviour (OTP login, slot picker, confirm booking, cancel, consent switch, filt
 
 ## 4. Required screens (`screens` keys)
 
-`welcome`, `home`, `login`, `services`, `service`, `stylist`, `time`, `summary`, `confirmed`, `appointments`, `profile`,
+`welcome`, `home`, `login`, `services`, `service`, `stylist` (may redirect), `time`, `summary`, `confirmed`, `appointments`, `profile`,
 `profileEdit`, `history`, `offers`, `gallery`, `reviews`, `faq`, `about`, `message`, `offline`, plus the simple pages
 `tap`, `card`, `cardRequest`, `bill`, `feedback`, `requestForm`. Each receives `PageData` (`p.d` = `publicSiteData`,
 `p.customer`, `p.flags`, `p.x` = screen data prepared by `customer-app.ts`) and returns `{ title, body, nav, ... }`.

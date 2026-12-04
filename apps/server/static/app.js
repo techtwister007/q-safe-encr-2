@@ -244,6 +244,38 @@
   if (lo) lo.addEventListener('click', function () { api('POST', '/auth/logout', {}).then(function () { location.href = cfg.base + '/'; }).catch(function (e) { toast(e.message); }); });
 
   /* ───── feedback stars (keyboard friendly radios) ───── */
+  /* ───── booking cart kept in the browser (templates with a "+" button on service cards) ───── */
+  (function bookingCart() {
+    var key = 'vs_cart_' + (cfg.bid || ''), bar = $('#cartbar'), cartable = $('[data-cartable]');
+    var read = function () { try { return JSON.parse(sessionStorage.getItem(key) || '[]'); } catch (e) { return []; } };
+    var write = function (c) { try { sessionStorage.setItem(key, JSON.stringify(c)); } catch (e) { /* private mode */ } };
+    if ($('[data-clear-cart]')) { write([]); return; }
+    var seed = cartable && cartable.getAttribute('data-cart-seed');
+    if (seed && !read().length) write(seed.split(',').filter(Boolean).map(function (l) { return { line: l, id: l.split(':')[0], price: 0, name: '' }; }));
+    var lines = function () { return read().map(function (x) { return x.line; }); };
+    var paint = function () {
+      var c = read(), has = {}; c.forEach(function (x) { has[x.id] = 1; });
+      $$('[data-cart-add]').forEach(function (b) { b.setAttribute('aria-pressed', has[b.getAttribute('data-item')] ? 'true' : 'false'); });
+      $$('[data-cart-options]').forEach(function (a) { var u = new URL(a.getAttribute('href'), location.href); if (c.length) u.searchParams.set('cart', lines().join(',')); else u.searchParams.delete('cart'); a.setAttribute('href', u.pathname + u.search); });
+      if (!bar || !cartable) return;
+      var total = c.reduce(function (a, x) { return a + (x.price || 0); }, 0);
+      bar.hidden = !c.length;
+      var n = $('[data-cart-count]', bar), t = $('[data-cart-total]', bar), g = $('[data-cart-go]', bar);
+      if (n) n.textContent = c.length + (c.length === 1 ? ' service selected' : ' services selected');
+      if (t) t.textContent = total ? 'From ' + rupee(total) : 'Ready to book';
+      if (g) g.setAttribute('href', cfg.base + '/book/stylist?cart=' + encodeURIComponent(lines().join(',')) + (cfg.embed ? '&embed=1' : ''));
+    };
+    document.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cart-add]'); if (!b) return;
+      e.preventDefault();
+      var c = read(), id = b.getAttribute('data-item'), at = -1;
+      c.forEach(function (x, i) { if (x.id === id) at = i; });
+      if (at >= 0) c.splice(at, 1); else c.push({ line: id, id: id, price: Number(b.getAttribute('data-price')) || 0, name: b.getAttribute('data-name') || '' });
+      write(c.slice(0, 6)); paint();
+    });
+    paint();
+  })();
+
   /* ───── offline banner ───── */
   var off = $('#offline');
   if (off) { var upd2 = function () { off.hidden = navigator.onLine !== false; }; window.addEventListener('online', upd2); window.addEventListener('offline', upd2); upd2(); }

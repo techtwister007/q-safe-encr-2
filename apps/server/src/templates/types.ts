@@ -40,7 +40,7 @@ export interface PageData {
   x: Record<string, any>;
 }
 
-export interface Rendered { title: string; body: string; nav?: 'home' | 'appointments' | 'services' | 'profile' | null; robots?: boolean; description?: string; bare?: boolean; splash?: boolean; head?: string; status?: number; bodyClass?: string }
+export interface Rendered { redirect?: string; title: string; body: string; nav?: 'home' | 'appointments' | 'services' | 'profile' | null; robots?: boolean; description?: string; bare?: boolean; splash?: boolean; head?: string; status?: number; bodyClass?: string }
 
 export type Screen = (p: PageData) => Rendered;
 

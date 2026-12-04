@@ -1,7 +1,7 @@
 import { esc, rs, initials, priceLabel } from '../shared/format.ts';
 import { icon } from '../shared/icons.ts';
 import type { PageData, Screen } from '../types.ts';
-import { creditLine, empty } from './parts.ts';
+import { creditLine, empty } from '../shared/parts.ts';
 
 const head = (p: PageData) => { const l = p.d.splash?.logo_url ?? p.b.profile?.logo_url; return `<div class="brand-head rise"><span class="tile lg" style="overflow:hidden">${l ? `<img src="${esc(l)}" alt="" style="width:100%;height:100%;object-fit:cover">` : esc(initials(p.b.name))}</span><h1>${esc(p.b.name)}</h1></div>`; };
 const TAP_ICONS: Record<string, string> = { review: 'star', instagram: 'camera', card: 'id-card', pay: 'wallet', book: 'calendar-plus', whatsapp: 'message-circle', contact: 'phone', prices: 'tag' };

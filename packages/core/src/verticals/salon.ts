@@ -49,6 +49,18 @@ export const blushSiteTemplate = {
   },
 };
 
+/** Orchid: lavender page, violet gradient buttons. primary_2 is the lighter end of the gradient. */
+export const ORCHID_COLORS = { primary: '#7C4DDB', primary_2: '#A178F5', accent: '#D6409F', background: '#EEEBFB', surface: '#FFFFFF', text: '#1E1B3A', muted: '#625F85' };
+
+export const orchidSiteTemplate = {
+  key: 'salon-orchid', name: 'Orchid', vertical: 'salon',
+  config: {
+    ui_template: 'orchid',
+    theme: { colors: ORCHID_COLORS, font_heading: 'Plus Jakarta Sans', font_body: 'Plus Jakarta Sans', radius: '22px', button_style: 'solid', hero_style: 'centered' },
+    sections: blushSiteTemplate.config.sections,
+  },
+};
+
 export const salonSiteTemplates = [
   {
     key: 'salon-luxe', name: 'Salon – Luxe', vertical: 'salon',
@@ -65,6 +77,7 @@ export const salonSiteTemplates = [
     },
   },
   blushSiteTemplate,
+  orchidSiteTemplate,
   {
     key: 'bridal-studio', name: 'Bridal Studio', vertical: 'salon',
     config: {

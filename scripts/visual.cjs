@@ -10,6 +10,7 @@ const OUT = arg('out', 'test-results/visual');
 const SLUG = arg('slug', 'glamour-studio');
 const VIEWPORTS = { '360x640': [360, 640], '375x667': [375, 667], '390x844': [390, 844], '412x915': [412, 915], '768x1024': [768, 1024], '1280x800': [1280, 800], '1440x900': [1440, 900] };
 const vpNames = arg('viewports', Object.keys(VIEWPORTS).join(',')).split(',');
+const TEMPLATE = arg('template', '');
 const only = arg('only', '') ? arg('only').split(',') : null;
 const MODES = arg('modes', 'default').split(',');
 const PALETTES = { default: null, plum: { primary: '#8E3B6B', accent: '#B0306A', background: '#FBF1F6', text: '#2A1B25', muted: '#6E5F69' }, yellow: { primary: '#F2B705', accent: '#B45309', background: '#FFFBEA', text: '#2B2412', muted: '#6B6140' } };
@@ -73,6 +74,7 @@ const SCREENS = (ctx) => [
   ['welcome', '/welcome', 'guest'], ['home', '/', 'guest'], ['home-in', '/', 'user'], ['login', '/login', 'guest'], ['services', '/services', 'guest'], ['services-q', '/services?q=zzz', 'guest'],
   ['service', `/service/${ctx.svc}`, 'guest'], ['service-member', `/service/${ctx.svc}`, 'member'], ['stylist', `/book/stylist?item=${ctx.simple}`, 'guest'], ['time', `/book/time?item=${ctx.simple}`, 'guest'],
   ['time-closed', `/book/time?item=${ctx.simple}&date=${ctx.closedDay}&month=${ctx.closedDay.slice(0, 7)}`, 'guest'], ['time-holiday', `/book/time?item=${ctx.simple}&date=${ctx.holiday}&month=${ctx.holiday.slice(0, 7)}`, 'guest'],
+  ['multi-stylist', `/book/stylist?cart=${ctx.multi}`, 'guest'], ['multi-time', `/book/time?cart=${ctx.multi}`, 'guest'], ['multi-summary', `/book/summary?cart=${ctx.multi}&staff=any&start=${encodeURIComponent(ctx.summaryStart)}`, 'user'], ['services-add', `/services?cart=${ctx.simple}`, 'guest'], ['service-add', `/service/${ctx.svc}?cart=${ctx.simple}`, 'guest'],
   ['summary', `/book/summary?item=${ctx.simple}&staff=any&start=${encodeURIComponent(ctx.summaryStart)}`, 'user'], ['confirmed', `/booking/${ctx.booking}/confirmed`, 'user'],
   ['appointments', '/appointments', 'user'], ['appointments-out', '/appointments', 'guest'], ['appointments-past', '/appointments?tab=past', 'user'], ['reschedule', `/appointments/${ctx.booking}/reschedule`, 'user'],
   ['profile', '/profile', 'member'], ['profile-out', '/profile', 'guest'], ['profile-edit', '/profile/edit', 'user'], ['history', '/profile/history', 'member'],
@@ -92,6 +94,11 @@ const SCREENS = (ctx) => [
   const html = await sp.content();
   const bid = JSON.parse(html.match(/id="vs-cfg">([^<]+)</)[1]).bid;
   const ctx = {};
+  const owner = await browser.newContext(); const op = await owner.newPage(); await op.goto(`${BASE}/${SLUG}/login`);
+  await api(op, 'POST', '/api/v1/auth/login', { email: 'owner@glamour.in', password: 'owner1234' });
+  const original = (await api(op, 'GET', `/api/v1/businesses/${bid}/site`)).json;
+  const restoreKey = original && original.template && original.template.key;
+  if (TEMPLATE && SLUG === 'glamour-studio') { const r = await api(op, 'POST', `/api/v1/businesses/${bid}/site/template`, { template_key: TEMPLATE }); const pub = await api(op, 'POST', `/api/v1/businesses/${bid}/site/publish`, {}); if (r.status !== 200 || pub.status !== 200) console.log('template switch problem', r.status, pub.status, JSON.stringify(pub.json).slice(0, 200)); }
   const rnd = String(10000000 + Math.floor(Math.random() * 89999999)); await loginCustomer(sp, bid, '98' + rnd.slice(0, 8), 'Visual Tester');
   const svcPage = await (await sp.request.get(`${BASE}/${SLUG}/services`)).text();
   const ids = [...svcPage.matchAll(/\/service\/([0-9a-f-]{36})/g)].map((m) => m[1]);
@@ -99,7 +106,9 @@ const SCREENS = (ctx) => [
   ctx.svc = process.env.SVC_ID || uniq[1] || uniq[0];
   // a service without options for the direct flow screens
   for (const id of uniq) { const d = await api(sp, 'GET', `/api/v1/public/${bid}/services/${id}`); if (d.json && !d.json.variants.length && !d.json.addons.length) { ctx.simple = id; break; } }
-  ctx.simple = ctx.simple || uniq[0];
+  for (const id of uniq) { if (id === ctx.simple) continue; const d = await api(sp, 'GET', `/api/v1/public/${bid}/services/${id}`); if (d.json && !d.json.variants.length && !d.json.addons.length) { ctx.other = id; break; } }
+  ctx.simple = ctx.simple || uniq[0]; ctx.other = ctx.other || uniq[1] || uniq[0];
+  ctx.multi = ctx.simple === ctx.other ? ctx.simple : `${ctx.simple},${ctx.other}`;
   const today = new Date(Date.now() + 5.5 * 3600e3);
   const ymd = (d) => d.toISOString().slice(0, 10);
   const day = (n) => ymd(new Date(today.getTime() + n * 86400e3));
@@ -180,6 +189,7 @@ const SCREENS = (ctx) => [
       await context.close();
     }
   }
+  if (TEMPLATE && restoreKey && SLUG === 'glamour-studio') { await api(op, 'POST', `/api/v1/businesses/${bid}/site/template`, { template_key: restoreKey }); await api(op, 'POST', `/api/v1/businesses/${bid}/site/publish`, {}); }
   fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 1));
   const bad = report.filter((r) => r.issues.length);
   console.log(`\n${report.length} screens checked, ${bad.length} with issues`);

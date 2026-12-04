@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { TemplateDef } from './types.ts';
 import { blush } from './blush/index.ts';
+import { orchid } from './orchid/index.ts';
 
 /**
  * Template registry: one entry per customer-app template. To add a template, create `templates/<key>/` and add it here
@@ -8,6 +9,7 @@ import { blush } from './blush/index.ts';
  */
 export const UI_TEMPLATES: Record<string, TemplateDef> = {
   blush,
+  orchid,
 };
 
 export const uiTemplate = (key: string | null | undefined) => (key ? UI_TEMPLATES[key] ?? null : null);

@@ -63,11 +63,11 @@ export async function renderScreen(opts: { b: any; base: string; d: any; tpl: Re
   const theme = d.site?.theme ?? {};
   const colors = { ...tpl.defaultPalette, ...(theme.colors ?? {}) };
   const p: PageData = { b: { id: b.id, slug: b.slug, name: b.name, timezone: b.timezone, profile: b.profile }, base: opts.base, d, customer: opts.customer, flags: d.flags, embed: !!opts.embed, preview: !!opts.preview,
-    x: { todayKey: DAY_KEYS[new Date(`${core.localDate(new Date(), b.timezone)}T00:00:00Z`).getUTCDay()], themeColor: colors.primary, cssHref: `/static/t/${tpl.key}.css?v=${t.v}`, jsVersion: await fileHash(path.join(STATIC_DIR, 'app.js')), canonical: opts.canonical ?? `${core.publicBase()}${opts.base}`, ...(opts.x ?? {}) } };
+    x: { screen: opts.screen, todayKey: DAY_KEYS[new Date(`${core.localDate(new Date(), b.timezone)}T00:00:00Z`).getUTCDay()], themeColor: colors.primary, cssHref: `/static/t/${tpl.key}.css?v=${t.v}`, jsVersion: await fileHash(path.join(STATIC_DIR, 'app.js')), canonical: opts.canonical ?? `${core.publicBase()}${opts.base}`, ...(opts.x ?? {}) } };
   const screen = tpl.module.screens[opts.screen];
   const r: Rendered = screen(p);
   const html = tpl.module.shell(p, r, tokensCss(theme, tpl.defaultPalette));
-  return { html, status: r.status ?? 200 };
+  return { html, status: r.status ?? 200, redirect: r.redirect ?? null };
 }
 
 const uuidList = (v: string | undefined) => (v ?? '').split(',').filter((x) => UUID.test(x));
@@ -102,6 +102,7 @@ export function registerCustomerApp(pub: Hono, h: { biz: (c: Context) => any; ba
       let screenName = name, extra: Record<string, any> = x;
       if (x.__error) { screenName = 'message'; extra = { title: b.name, heading: x.__status === 404 ? 'Not found' : 'That did not work', text: x.__error, icon: 'circle-alert', status: x.__status, actions: `<a class="btn" href="${base}/services">Browse services</a>` }; }
       const r = await renderScreen({ b, base, d: ui.d, tpl: ui.tpl, customer, embed, preview, screen: screenName, x: extra, canonical: `${core.publicBase()}${base}${c.req.path.replace(`/${b.slug}`, '').replace(/^\/$/, '')}` });
+      if (r.redirect) return c.redirect(r.redirect, 302);
       return c.html(r.html, r.status as any);
     });
   };
@@ -152,7 +153,8 @@ export function registerCustomerApp(pub: Hono, h: { biz: (c: Context) => any; ba
     const date = f.date && f.date.startsWith(month) ? f.date : days.days.find((d: any) => d.state === 'open')?.date ?? null;
     const day = date ? await core.slotsForDay(ctx, b.id, { ...q, date, exclude_booking_id: opts.exclude }) : null;
     const flags = await core.flags(ctx, b.id);
-    return { spec, cartStr: f.cartStr, cartView: cartView(spec, opts.base, f), month: days, date, day, duration: days.duration_min, staffId: opts.staffId, path: opts.path, keep: opts.keep, reschedule: opts.reschedule ?? null, horizon: flags['booking.max_days_ahead'] };
+    const staff = await core.publicStaff(ctx, b.id, { item_ids: spec.item_ids });
+    return { spec, staff, cartStr: f.cartStr, cartView: cartView(spec, opts.base, f), month: days, date, day, duration: days.duration_min, staffId: opts.staffId, path: opts.path, keep: opts.keep, reschedule: opts.reschedule ?? null, horizon: flags['booking.max_days_ahead'] };
   };
 
   screen('/book/time', 'time', async ({ c, ctx, b, base }) => {

@@ -19,6 +19,12 @@ for (const w of [400, 500, 600, 700]) for (const set of ['latin', 'latin-ext']) 
   fs.copyFileSync(path.join(fontDir, `poppins-${set}-${w}-normal.woff2`), path.join(out, 'fonts', `poppins-${set}-${w}.woff2`));
 }
 fs.copyFileSync(path.join(pkgDir('@fontsource/poppins'), 'LICENSE'), path.join(out, 'fonts', 'OFL-Poppins.txt'));
+// Plus Jakarta Sans (SIL Open Font License) for the Orchid template
+const jakDir = path.join(pkgDir('@fontsource/plus-jakarta-sans'), 'files');
+for (const w of [400, 500, 600, 700, 800]) for (const set of ['latin', 'latin-ext']) {
+  fs.copyFileSync(path.join(jakDir, `plus-jakarta-sans-${set}-${w}-normal.woff2`), path.join(out, 'fonts', `jakarta-${set}-${w}.woff2`));
+}
+fs.copyFileSync(path.join(pkgDir('@fontsource/plus-jakarta-sans'), 'LICENSE'), path.join(out, 'fonts', 'OFL-PlusJakartaSans.txt'));
 
 // lottie light player (no expression engine)
 fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
@@ -30,7 +36,7 @@ chevron-right chevron-left chevron-down chevron-up arrow-right arrow-left x chec
 qr-code store award crown gem flower-2 palette brush droplets wand-sparkles hand sun info circle-question-mark shield-check lock mail camera external-link download share-2 menu plus
 minus image images file-text receipt history repeat refresh-cw badge-check circle-alert triangle-alert wifi-off layers layout-grid list sliders-horizontal navigation globe party-popper
 circle-user settings trash-2 pencil copy eye zap coins ticket cake medal thumbs-up hourglass timer scan-line flame leaf heart-handshake id-card bookmark messages-square
-map compass navigation-2 square-pen send quote hand-heart`.split(/\s+/).filter(Boolean);
+map compass navigation-2 bookmark-check heart-plus ticket-check shopping-bag square-pen send quote hand-heart`.split(/\s+/).filter(Boolean);
 const iconDir = path.join(pkgDir('lucide-static'), 'icons');
 const table = {};
 const missing = [];
