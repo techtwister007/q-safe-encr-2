@@ -138,7 +138,7 @@ Site = Template  +  Theme  +  Page layout (sections)  +  Content  +  Overrides  
 
 ### 3.4 Branding credit
 
-- Footer: **"Crafted by VectorScale"** (or "Made with ♥ by VectorScale"), linking to a VectorScale
+- Footer: **"Crafted by VectorScale"** (decided), linking to a VectorScale
   landing page with tracking. Every client site becomes a lead source for the agency.
 - Controlled by a flag: default on; style per template (light text, small logo); can be removed for
   specific clients if commercially needed.
@@ -237,43 +237,35 @@ how the platform works.
 The platform treats each mode as a **channel configuration per business**. Switching a client from A to B
 is a setting change, not new code.
 
-### 6.2 How the pieces connect
+### 6.2 How the pieces connect (decided: the app never talks to WhatsApp directly)
+
+VectorScale builds and runs the whole WhatsApp side (ChatSync, both modes, chatbot). The app only
+**hands over** messages and **receives** what the WhatsApp side learns. The app needs no knowledge of
+ChatSync.
 
 ```
-           Customer's WhatsApp
-                  │
-             Meta Cloud API
-                  │
-   ┌──────────────┴──────────────┐
-   │  ChatSync (Mode B numbers)  │   Provider for VectorScale's shared number (Mode A)
-   └──────────────┬──────────────┘                     │
-                  ▼                                     ▼
-        ┌─────────────────────────────────────────────────────┐
-        │  Platform messaging layer                            │
-        │  • receives inbound webhooks first                   │
-        │  • records opt-in / STOP / opt-out centrally         │
-        │  • logs every message against business + customer    │
-        │  • sends bills, reminders, wishes, campaigns          │
-        │  • metering per business (cost + quotas)              │
-        └───────────────┬─────────────────────────────────────┘
-                        │ forwards inbound (Mode B)
-                        ▼
-              Your custom chatbot program
-              (uses platform API/MCP: menu, prices, hours,
-               create customer / booking request / lead,
-               send reply through the messaging layer)
+   App (this platform)                                 VectorScale WhatsApp system (built separately)
+   ───────────────────                                 ───────────────────────────────────────────────
+   Bill saved / reminder due / birthday ...
+        │
+        ├── "message request" ── webhook / outbox API ──►  decides Mode A or B, picks template,
+        │   (business, customer phone, type,                sends via ChatSync / shared number,
+        │    template data, links)                          runs chatbot
+        │
+        ◄── API calls ────────────────────────────────────  new customer, booking request, lead,
+            (create / update)                               opt-in, STOP / opt-out, delivery status
 ```
 
-Recommendation: let **inbound messages hit the platform first**, then forward to your chatbot. That way
-opt-outs, message history and lead tracking stay in one place no matter what the bot does. If ChatSync
-can only send webhooks to one URL, that URL should be the platform's.
+What the app must provide:
+- **Outbox:** every automatic message becomes a message request (who, which business, which template,
+  the data to fill in). Delivered by webhook, and also listable by API so nothing is lost if the
+  WhatsApp system is down.
+- **API for the WhatsApp side:** read menu/prices/hours/offers; create customer, booking request, lead;
+  record opt-in and opt-out; report delivered/failed (optional, for the dashboard).
+- **Opt-out respected:** the app does not create message requests for customers who opted out of that
+  business.
 
-**To verify with ChatSync before building:** API for sending template and session messages, webhook
-forwarding of inbound messages and delivery/read statuses, catalogue API access under coexistence, and
-any coexistence limits (throughput, message types). The adapter is written against what they actually
-offer.
-
-### 6.3 Rules specific to Mode A (shared number)
+### 6.3 Points for the WhatsApp side to handle in Mode A (shared number) — for reference
 
 - **Business name in every template**, and messages start with it so the customer knows who is writing.
 - **Replies routing:** a reply to the shared number is assigned to the business that last messaged that
@@ -452,10 +444,8 @@ builder, payment gateway SDKs) can be used underneath. Stack choice to be finali
 ## 13. Open questions
 
 Answered: chatbot provider (ChatSync coexistence, custom bot logic), WhatsApp modes (A shared / B own
-number), main domain (`vectorscale.in`), short domain (proposed above), second vertical (bakery,
+number), main domain (`vectorscale.in`), footer ("Crafted by VectorScale"), app ↔ WhatsApp boundary (outbox + API, §6.2), short domain (proposed above), second vertical (bakery,
 estimated).
 
 Still open:
-1. ChatSync's API capabilities (section 6.2 checklist) — can you share their API docs?
-2. Footer wording preference: "Crafted by VectorScale" vs "Made with ♥ by VectorScale".
-3. Your current client count per vertical, to confirm the second-vertical choice.
+1. Your current client count per vertical, to confirm the second-vertical choice (optional).
