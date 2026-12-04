@@ -140,6 +140,8 @@ export async function bookFromChat(ctx: Ctx, conv: Conversation, input: { custom
     await q(ctx, `INSERT INTO wa.ai_proposals (business_id, conversation_id, booking_id, expires_at, created_at) VALUES ($1,$2,$3,$4,$5)`, [bid, conv.id, b.id, new Date(ctx.now.getTime() + 15 * 60_000), ctx.now]);
     await q(ctx, `UPDATE wa.conversations SET labels = array_append(array_remove(labels, 'proposal'), 'proposal') WHERE id = $1`, [conv.id]);
   }
+  const { creditStylist } = await import('./growth.ts');
+  await creditStylist(ctx, conv, b.id);
   const { maybeAskAdvance } = await import('./retention.ts');
   await maybeAskAdvance(ctx, conv, b.id);
   return { booking: b, mode };

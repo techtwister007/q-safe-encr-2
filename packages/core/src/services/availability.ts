@@ -166,9 +166,14 @@ async function claimSlot(ctx: Ctx, businessId: string, spec: CartSpec, startAt: 
     if (day.state === 'past' || day.state === 'too_far') throw badRequest('Please choose a day within the booking window');
     throw conflict('That time was just taken. Please choose another.', { code: 'slot_taken' });
   }
-  // balance the load: preferred stylist if free, else whoever has the fewest appointments that day
-  const load = (id: string | null) => env.busy.filter((x) => x.staff_id === id && localDate(new Date(x.start), env.tz) === date).length;
-  const pick = (opts.prefer_staff_id && slot.staff_ids.includes(opts.prefer_staff_id)) ? opts.prefer_staff_id : [...slot.staff_ids].sort((a, b) => load(a) - load(b))[0];
+  // even distribution (spec §25): preferred stylist if free; else fewest booked minutes that day, then that week, then round-robin
+  if (opts.prefer_staff_id && slot.staff_ids.includes(opts.prefer_staff_id)) return { staff_id: opts.prefer_staff_id, date };
+  const dayMin = (id: string | null) => env.busy.filter((x) => x.staff_id === id && localDate(new Date(x.start), env.tz) === date).reduce((acc, x) => acc + (x.end - x.start) / MIN, 0);
+  const ids = slot.staff_ids.filter((x): x is string => !!x);
+  const week = ids.length > 1 ? new Map((await q(ctx, `SELECT l.staff_id, coalesce(sum(l.duration_min), 0)::int AS m, max(b.created_at) AS last FROM booking_lines l JOIN bookings b ON b.id = l.booking_id
+      WHERE b.business_id = $1 AND l.staff_id = ANY($2) AND b.status IN ('confirmed','arrived','completed','requested') AND l.start_at >= $3 AND l.start_at < $4 GROUP BY 1`,
+    [businessId, ids, zonedTime(addDays(date, -((weekday(date) + 6) % 7)), '00:00', biz.timezone), zonedTime(addDays(date, 7 - ((weekday(date) + 6) % 7)), '00:00', biz.timezone)])).map((r) => [r.staff_id as string, { m: Number(r.m), last: r.last ? new Date(r.last).getTime() : 0 }])) : new Map();
+  const pick = [...slot.staff_ids].sort((a, b) => dayMin(a) - dayMin(b) || (week.get(a!)?.m ?? 0) - (week.get(b!)?.m ?? 0) || (week.get(a!)?.last ?? 0) - (week.get(b!)?.last ?? 0))[0];
   return { staff_id: pick ?? null, date };
 }
 
@@ -204,7 +209,9 @@ export async function createCustomerBooking(ctx: Ctx, businessId: string, custom
   const startAt = new Date(input.start_at);
   if (Number.isNaN(startAt.getTime())) throw badRequest('Choose a time');
   const spec = await cartSpec(ctx, businessId, input);
-  const slot = await claimSlot(ctx, businessId, spec, startAt, { staff_id: input.staff_id });
+  // stylist mode 'off': reception assigns, so a stylist choice from the app is ignored (spec §25)
+  const stylistMode = f['stylists.mode'] ?? 'balanced';
+  const slot = await claimSlot(ctx, businessId, spec, startAt, { staff_id: stylistMode === 'off' ? null : input.staff_id });
   const clash = await one(ctx, `SELECT 1 FROM booking_lines l JOIN bookings b ON b.id = l.booking_id WHERE b.customer_id = $1 AND b.status IN ('confirmed','requested','arrived') AND l.start_at < $3 AND l.start_at + make_interval(mins => l.duration_min) > $2 LIMIT 1`,
     [customerId, startAt, new Date(startAt.getTime() + spec.duration_min * MIN)]);
   if (clash) throw conflict('You already have an appointment at this time.', { code: 'customer_clash' });

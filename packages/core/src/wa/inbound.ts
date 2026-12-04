@@ -152,8 +152,6 @@ async function handleMessage(ctx: Ctx, n: NumberRow, e: Extract<InboundEvent, { 
   }
   if (START_WORDS.test(text)) { await handleStart(ctx, businessId, conv); return businessId; }
   if (buttonId?.startsWith('act:stopscope_')) { await stopScope(ctx, n, businessId, conv, buttonId); return businessId; }
-  // private contacts (owner's personal chats on a coexistence number) are never answered by the bot or AI
-  if (conv.private) return businessId;
   if (handler) await handler({ ctx, number: n, conv: (await one<Conversation>(ctx, 'SELECT * FROM wa.conversations WHERE id = $1', [conv.id]))!, event: e, text, buttonId, message });
   return businessId;
 }

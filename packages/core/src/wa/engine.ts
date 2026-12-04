@@ -9,6 +9,7 @@ import { pumpOutbox } from './outbox.ts';
 import { fakeWa, type InboundEvent } from './providers/index.ts';
 import { pollStatuses, processQueue } from './send.ts';
 import { alertUnanswered } from './inbox.ts';
+import { fillEmptySlots, membershipRenewals, optOutAlarm, sendApprovalRequests, weeklySuggestions } from './growth.ts';
 import { runJourneys } from './retention.ts';
 import { leadSlaAlerts, runLeadSequences } from './leads.ts';
 import { nudgeAbandoned } from './bot.ts';
@@ -55,6 +56,11 @@ registerEngineJob('ai_proposals', 60_000, (now) => withTx(SYSTEM, (ctx) => expir
 registerEngineJob('lead_sequences', 60_000, (now) => withTx(SYSTEM, (ctx) => runLeadSequences(ctx), { now }));
 registerEngineJob('lead_sla', 10 * 60_000, (now) => withTx(SYSTEM, (ctx) => leadSlaAlerts(ctx), { now }));
 registerEngineJob('journeys', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => runJourneys(ctx), { now }));
+registerEngineJob('optout_alarm', 10 * 60_000, (now) => withTx(SYSTEM, (ctx) => optOutAlarm(ctx), { now }));
+registerEngineJob('empty_slots', 30 * 60_000, (now) => withTx(SYSTEM, (ctx) => fillEmptySlots(ctx), { now }));
+registerEngineJob('growth_suggestions', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => weeklySuggestions(ctx), { now }));
+registerEngineJob('whatsapp_approvals', 60_000, (now) => withTx(SYSTEM, (ctx) => sendApprovalRequests(ctx), { now }));
+registerEngineJob('membership_renewals', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => membershipRenewals(ctx), { now }));
 registerEngineJob('stop_scope', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => expireStopScopes(ctx), { now }));
 
 let timer: NodeJS.Timeout | null = null;

@@ -37,6 +37,10 @@ export interface OutgoingSpec {
   send_after?: Date | null;
   /** skip the salon-name prefix (Mode A) e.g. when the text already names the salon */
   raw?: boolean;
+  /** A/B variant label (campaigns) */
+  ab?: string | null;
+  /** customer value: higher-value recipients go first within the same priority */
+  value?: number;
 }
 
 /** Mode A: free-form text names the salon (shared number). */
@@ -68,7 +72,7 @@ export async function queueOutgoing(ctx: Ctx, spec: OutgoingSpec) {
   const priority = spec.priority ?? (spec.source === 'bot' || spec.source === 'ai' || spec.source === 'staff' || spec.source === 'agent' ? 2 : info.priority);
   const row = await one(ctx, `INSERT INTO wa.messages (business_id, conversation_id, number_id, direction, source, kind, body, payload, status, priority, outbox_id, campaign_id, type, category, sent_by, next_attempt_at, created_at)
     VALUES ($1,$2,$3,'out',$4,$5,$6,$7,'queued',$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-    [spec.business_id, conv.id, conv.number_id, spec.source, render?.kind ?? 'template', body, JSON.stringify({ render, template: spec.template ?? null, marketing, ref: spec.ref ?? null }),
+    [spec.business_id, conv.id, conv.number_id, spec.source, render?.kind ?? 'template', body, JSON.stringify({ render, template: spec.template ?? null, marketing, ref: spec.ref ?? null, ab: spec.ab ?? null, value: spec.value ?? 0 }),
       priority, spec.outbox_id ?? null, spec.campaign_id ?? null, spec.type ?? null, marketing ? 'marketing' : null, spec.sent_by ? JSON.stringify(spec.sent_by) : null, spec.send_after ?? ctx.now, ctx.now]);
   return row;
 }
@@ -86,7 +90,7 @@ export async function priceOf(ctx: Ctx, category: WaCategory, inWindow: boolean)
 export async function processQueue(opts: { now?: Date; limit?: number; businessIds?: string[] } = {}) {
   const now = opts.now ?? new Date();
   const ids = await withTx(SYSTEM, (ctx) => q<{ id: string }>(ctx, `SELECT id FROM wa.messages WHERE status = 'queued' AND coalesce(next_attempt_at, created_at) <= $1 ${opts.businessIds ? 'AND business_id = ANY($3)' : ''}
-    ORDER BY priority, coalesce(next_attempt_at, created_at), created_at LIMIT $2`, opts.businessIds ? [now, opts.limit ?? 200, opts.businessIds] : [now, opts.limit ?? 200]), { now });
+    ORDER BY priority, coalesce(next_attempt_at, created_at) <= $1 DESC, coalesce((payload->>'value')::bigint, 0) DESC, coalesce(next_attempt_at, created_at), created_at LIMIT $2`, opts.businessIds ? [now, opts.limit ?? 200, opts.businessIds] : [now, opts.limit ?? 200]), { now });
   const counts: Record<string, number> = {};
   for (const { id } of ids) {
     const r = await withTx(SYSTEM, (ctx) => sendOne(ctx, id), { now });
@@ -185,6 +189,7 @@ export async function sendOne(ctx: Ctx, id: string): Promise<string> {
     if (['staff', 'bot', 'ai', 'agent'].includes(m.source)) await q(ctx, `UPDATE wa.conversations SET first_response_at = coalesce(first_response_at, $2),
       awaiting_reply_since = CASE WHEN $3 OR NOT ('handover' = ANY(labels)) THEN NULL ELSE awaiting_reply_since END, unread = CASE WHEN $3 THEN 0 ELSE unread END WHERE id = $1 AND awaiting_reply_since IS NOT NULL`, [conv.id, ctx.now, ['staff', 'agent'].includes(m.source)]);
     if (m.outbox_id) await updateMessageStatus(ctx, m.outbox_id, 'sent');
+    if (category === 'marketing' && cost > 0) { const { budgetAlert } = await import('./growth.ts'); await budgetAlert(ctx, m.business_id); }
     return `sent_${category}`;
   } catch (e) {
     if (!(e instanceof ProviderError)) {

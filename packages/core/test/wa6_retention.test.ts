@@ -24,13 +24,14 @@ describe('retention, reviews, referral, waitlist, minimums', () => {
   beforeAll(async () => {
     await resetDb(); w = await makeWorld(); d = await sys((ctx) => setupDemoSalon(ctx, A())); await sys((ctx) => wa.setupFakeWhatsApp(ctx));
     owner = await actorOf(w.ownerA.user_id); wa.setLLM(new wa.FakeLLM());
+    await sys((ctx) => setFlag(ctx, { type: 'platform', key: '*' }, 'whatsapp.holdout', false));
   });
 
   it('review buttons: Loved it → Google link, referral invite later, rebook prompt; Not happy → complaint + owner and VectorScale alerts', async () => {
     const c = await customer('Riya', '9800000701');
     const o = await sys((ctx) => createOrder(ctx, A(), { customer_id: c.id, lines: [{ item_id: d.facial.id }], payments: [{ mode: 'cash', amount_paise: 150000 }] }), tick());
     let r = await chat('+919800000701', { button: `act:rate_happy:${o.id}`, title: 'Loved it' });
-    expect(r[0]).toMatch(/Google: https:\/\/g\.page\/r\/glamour\/review/);
+    expect(r.join('\n')).toMatch(/Google: https:\/\/g\.page\/r\/glamour\/review/);
     expect((await sys((ctx) => one(ctx, 'SELECT rating FROM feedback WHERE order_id = $1', [o.id]))).rating).toBe(5);
     await run(tick(15));
     expect(fakeWa.sentTo('+919800000701').map((s) => (s.msg as any).body).join('\n')).toMatch(/Your next Facial is due around/);
@@ -39,7 +40,7 @@ describe('retention, reviews, referral, waitlist, minimums', () => {
     const u = await customer('Arun', '9800000702');
     const o2 = await sys((ctx) => createOrder(ctx, A(), { customer_id: u.id, lines: [{ item_id: d.beard.id }], payments: [{ mode: 'cash', amount_paise: 15000 }] }), tick());
     r = await chat('+919800000702', { button: `act:rate_unhappy:${o2.id}`, title: 'Not happy' });
-    expect(r[0]).toBe("We're sorry. What went wrong?");
+    expect(r).toContain("We're sorry. What went wrong?");
     r = await chat('+919800000702', 'Waited 40 minutes and the trim was uneven');
     expect(r[0]).toMatch(/owner will personally look into this today[\s\S]*also review us on Google/); // soft routing
     const k = await sys((ctx) => one(ctx, 'SELECT * FROM complaints WHERE customer_id = $1', [u.id]));

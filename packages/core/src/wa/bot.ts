@@ -199,6 +199,8 @@ export async function onCustomerMessage(a: InboundContext) {
   const login = a.text.match(LOGIN_RE);
   if (login) { await handleLoginMessage(ctx, conv, login[1]); return; }
   for (const pre of preHandlers) if (await pre(a)) return;
+  // private contacts (the owner's personal chats, the approver's own chat) are never answered by the bot or the AI
+  if (conv.private) return;
   const act = await resolveAction(ctx, a);
   if (act && actions.has(act.action)) { await actions.get(act.action)!({ ctx, conv, a, ref: act.ref, mode }); return; }
   {
@@ -470,7 +472,10 @@ async function continueQuestions(ctx: Ctx, conv: Conversation, session: Session,
     await leadFromChat(ctx, conv, { interest: 'Bridal / party', value_paise: Math.max(value, 1_000_000), notes: `Bridal enquiry: ${summary}` });
     await q(ctx, 'UPDATE leads SET estimated_value_paise = $2 WHERE id = $1', [conv.lead_id, value]);
     await requestHandover(ctx, conv, 'bridal enquiry: send a quote');
-    return text(ctx, conv, 'Thank you! Our bridal team will call you with a quote today. You can also see our work on our website.');
+    // bridal party: the bride forwards one link; each person who writes in becomes a lead (no unsolicited messages)
+    const n = await (await import('./numbers.ts')).numberForBusiness(ctx, conv.business_id);
+    const share = n ? `https://wa.me/${n.display_phone.replace(/\D/g, '')}?text=${encodeURIComponent('Hi! I am in the bridal party (ref:bridal-party)')}` : null;
+    return text(ctx, conv, `Thank you! Our bridal team will call you with a quote today.${share ? `\n\nBooking for bridesmaids or family too? Forward them this link and we'll look after them with a group offer: ${share}` : ''}`);
   }
   await setSession(ctx, conv, 'idle', { answers });
   return startBooking(ctx, conv);

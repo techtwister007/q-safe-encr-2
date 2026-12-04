@@ -19,3 +19,4 @@ export * from './login.ts';
 export * from './bot.ts';
 export * from './leads.ts';
 export * from './retention.ts';
+export * from './growth.ts';

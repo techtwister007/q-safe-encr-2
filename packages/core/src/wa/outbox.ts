@@ -33,10 +33,20 @@ export async function consumeOutboxMessage(ctx: Ctx, m: any) {
   if (mode === 'B' && b) text = stripSalonPrefix(text, b.name);
   if (m.type === 'login_otp') text = `${data.code} is your login code for ${b?.name}. It is valid for 5 minutes. Do not share it.`;
   const ref = info.ref ? (data[info.ref] as string | undefined) ?? null : null;
+  // campaign A/B variants: the customer's variant decides the wording and the template variant
+  let ab: string | null = null;
+  if (m.campaign_id && m.customer_id) {
+    const c = await one<{ data: any }>(ctx, 'SELECT data FROM campaigns WHERE id = $1', [m.campaign_id]);
+    const variants = (c?.data?.ab ?? []) as { label: string; message: string }[];
+    const { abVariant } = await import('./growth.ts');
+    const v = abVariant(m.campaign_id, m.customer_id, variants);
+    if (v) { ab = v.label; data.message = v.message; data.__ab = v.label; text = text.replace(String(m.data?.message ?? '\u0000'), v.message); }
+  }
+  const value = m.customer_id ? Number((await one<{ v: number }>(ctx, 'SELECT total_spent_paise AS v FROM customers WHERE id = $1', [m.customer_id]))?.v ?? 0) : 0;
   const render: Render = info.buttons?.length ? { kind: 'buttons', body: text, buttons: info.buttons } : { kind: 'text', body: text };
   return queueOutgoing(ctx, {
     business_id: m.business_id, conversation: conv, source: m.campaign_id ? 'campaign' : 'journey', type: m.type, render, raw: true,
-    template: { key: m.template_key ?? m.type, data }, outbox_id: m.id, campaign_id: m.campaign_id ?? null, ref, priority: info.priority,
+    template: { key: m.template_key ?? m.type, data }, outbox_id: m.id, campaign_id: m.campaign_id ?? null, ref, priority: info.priority, ab, value,
   });
 }
 

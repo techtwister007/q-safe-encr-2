@@ -51,9 +51,9 @@ export async function registerNumber(ctx: Ctx, input: NumberInput) {
   if (!phone) throw badRequest('Enter the WhatsApp number in full');
   const coexistence = input.coexistence ?? input.mode === 'B';
   const row = await one<NumberRow>(ctx, `INSERT INTO wa.numbers (business_id, mode, provider, display_phone, phone_number_id, account, api_key_ref, webhook_secret_ref, coexistence, per_minute, status, warmup_started_at, created_at)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12) RETURNING *`,
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
     [input.business_id ?? null, input.mode, input.provider ?? 'fake', phone, input.phone_number_id, input.account ?? null, input.api_key_ref ?? null, input.webhook_secret_ref ?? null,
-      coexistence, input.per_minute ?? (coexistence ? 120 : 600), input.status ?? 'connected', ctx.now]);
+      coexistence, input.per_minute ?? (coexistence ? 120 : 600), input.status ?? 'connected', input.provider === 'fake' ? null : ctx.now, ctx.now]);
   await audit(ctx, { business_id: input.business_id ?? null, action: 'wa.number.register', entity: 'wa_number', entity_id: row!.id, after: { mode: input.mode, provider: row!.provider, phone } });
   return row!;
 }
@@ -104,7 +104,7 @@ export function marketingPerMinute(n: NumberRow, now: Date) {
 /** Warm-up: a new number ramps marketing volume over its first two weeks (50 a day, doubling every 3 days). */
 export function marketingDailyAllowance(n: NumberRow, now: Date): number | null {
   if (!n.warmup_started_at) return null;
-  const days = Math.floor((now.getTime() - new Date(n.warmup_started_at).getTime()) / 86400000);
+  const days = Math.max(0, Math.floor((now.getTime() - new Date(n.warmup_started_at).getTime()) / 86400000));
   if (days >= 14) return null;
   return 50 * 2 ** Math.floor(days / 3);
 }

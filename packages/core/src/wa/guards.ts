@@ -34,6 +34,10 @@ export async function marketingGuard(ctx: Ctx, m: { id: string; business_id: str
   // dormant: no paid marketing except the yearly festival / birthday message (spec §17 Stage 6)
   const type = (await one<{ type: string | null }>(ctx, 'SELECT type FROM wa.messages WHERE id = $1', [m.id]))?.type ?? '';
   if (conv.customer_id && !inWindow && !['festival_wish', 'birthday_wish', 'anniversary_wish'].includes(type) && await isDormant(ctx, m.business_id, conv.customer_id)) return { code: 'dormant', message: 'Dormant customer: paid marketing stopped' };
+  // hold-out: a random 10% (re-drawn quarterly) of marketing journeys and campaigns, to prove uplift
+  const msg = await one<{ type: string | null; campaign_id: string | null }>(ctx, 'SELECT type, campaign_id FROM wa.messages WHERE id = $1', [m.id]);
+  const { holdoutCheck } = await import('./growth.ts');
+  if (msg && await holdoutCheck(ctx, { business_id: m.business_id, type: msg.type, campaign_id: msg.campaign_id }, conv)) return { code: 'holdout', message: 'In the hold-out group this quarter (not messaged, to measure uplift)' };
   // budget: monthly marketing spend cap per salon
   const cap = Number(f['whatsapp.budget_monthly_paise'] ?? 0);
   if (cap > 0 && !inWindow) {

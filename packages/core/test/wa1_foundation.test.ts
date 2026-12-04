@@ -1,5 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { createCustomer, enqueueMessage, updateAgencySettings, one, q, SYSTEM, withTx, wa, type Ctx } from '../src/index.ts';
+import { createCustomer, enqueueMessage, setFlag, updateAgencySettings, one, q, SYSTEM, withTx, wa, type Ctx } from '../src/index.ts';
 import { makeWorld, resetDb, sys } from './helpers.ts';
 import { CS, fixtureFetcher } from './fixtures/chatsync.ts';
 
@@ -128,6 +128,8 @@ describe('engine with the fake provider', () => {
     w = await makeWorld();
     const r = await sys((ctx) => wa.setupFakeWhatsApp(ctx), T0);
     shared = r.shared_number_id;
+    // hold-outs are tested in wa7; here every marketing message must be attempted
+    await sys((ctx) => setFlag(ctx, { type: 'platform', key: '*' }, 'whatsapp.holdout', false));
   });
   beforeEach(() => { fakeWa.sent = []; fakeWa.failures.clear(); });
 

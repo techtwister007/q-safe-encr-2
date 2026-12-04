@@ -183,3 +183,27 @@ route({ method: 'POST', path: `${B}/wa/disruption`, tag: 'whatsapp-retention', s
   body: z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), staff_id: zId.nullable().optional(), closure: z.boolean().optional(), reason: z.string().max(120).nullable().optional() }), handler: ({ ctx, bid, body }) => wa.salonDisruption(ctx, bid, body) });
 route({ method: 'POST', path: `${B}/wa/journeys/run`, tag: 'whatsapp-retention', summary: 'Run the lifecycle journeys for this salon now (normally hourly)', mcp: 'wa_run_journeys',
   handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'campaigns.write'); return wa.runJourneys(ctx, bid); } });
+
+// ───────── Campaigns, hold-outs, growth (spec §9.3–9.5, §19, §25) ─────────
+route({ method: 'POST', path: `${B}/wa/campaigns/estimate`, tag: 'whatsapp-growth', summary: 'Reach and cost before sending a campaign: audience, hold-out, price, expected bookings and revenue', mcp: 'wa_campaign_estimate',
+  body: z.object({ segment: z.object({ key: z.string(), params: z.record(z.string(), z.any()).optional() }) }), handler: ({ ctx, bid, body }) => wa.campaignEstimate(ctx, bid, body.segment) });
+route({ method: 'GET', path: `${B}/wa/campaigns/:id/results`, tag: 'whatsapp-growth', summary: 'Campaign results per A/B variant (winner by bookings, not reads) and uplift against the hold-out', mcp: 'wa_campaign_results',
+  handler: ({ ctx, bid, params }) => wa.campaignResults(ctx, bid, params.id) });
+route({ method: 'GET', path: `${B}/wa/uplift`, tag: 'whatsapp-growth', summary: 'Incremental revenue of a journey or campaign type vs its hold-out (network estimate for small salons)', mcp: 'wa_uplift',
+  query: z.object({ type: z.string(), from: z.string(), to: z.string() }), handler: ({ ctx, bid, query }) => { core.requirePerm(ctx, bid, 'dashboard.read'); return wa.uplift(ctx, bid, query); } });
+route({ method: 'GET', path: `${B}/wa/stylists/links`, tag: 'whatsapp-growth', summary: 'Personal booking links and WhatsApp links per stylist (promote mode)', mcp: 'wa_stylist_links', handler: ({ ctx, bid }) => wa.stylistLinks(ctx, bid) });
+route({ method: 'GET', path: `${B}/wa/stylists/board`, tag: 'whatsapp-growth', summary: 'Stylist leaderboard (promote) or load view (balanced): share of bookings, new clients, rebook rate, ratings', mcp: 'wa_stylist_board',
+  query: z.object({ days: z.coerce.number().int().max(365).optional() }), handler: ({ ctx, bid, query }) => wa.stylistBoard(ctx, bid, query.days) });
+route({ method: 'GET', path: `${B}/wa/empty-slots`, tag: 'whatsapp-growth', summary: 'Tomorrow\'s free capacity and the customers due for a visit who could fill it', mcp: 'wa_empty_slots',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'campaigns.read'); return wa.emptySlotCandidates(ctx, bid); } });
+route({ method: 'GET', path: `${B}/wa/suggestions`, tag: 'whatsapp-growth', summary: 'Growth suggestions (next best actions) with expected impact and cost', mcp: 'wa_list_suggestions',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'campaigns.read'); return core.q(ctx, `SELECT * FROM wa.suggestions WHERE business_id = $1 ORDER BY created_at DESC LIMIT 50`, [bid]); } });
+route({ method: 'POST', path: `${B}/wa/suggestions/generate`, tag: 'whatsapp-growth', summary: 'Generate this week\'s suggestions now (each becomes an owner approval, also sent as WhatsApp buttons)', mcp: 'wa_generate_suggestions',
+  handler: ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'campaigns.write'); return wa.generateSuggestions(ctx, bid); } });
+route({ method: 'POST', path: `${B}/wa/gift-vouchers`, tag: 'whatsapp-growth', summary: 'Create a gift voucher: paid ones (no minimum) are sent at once; unpaid get a UPI link to the buyer', mcp: 'wa_create_gift_voucher',
+  body: z.object({ buyer_phone: z.string(), buyer_name: z.string().nullable().optional(), recipient_phone: z.string(), recipient_name: z.string().nullable().optional(), amount_paise: z.number().int().min(10000).max(10000000), message: z.string().max(300).nullable().optional(), paid: z.boolean().optional(), promotional: z.boolean().optional() }),
+  handler: ({ ctx, bid, body }) => wa.createGiftVoucher(ctx, bid, body) });
+route({ method: 'POST', path: `${B}/wa/gift-vouchers/:id/mark-paid`, tag: 'whatsapp-growth', summary: 'Buyer paid by UPI: send the gift to the recipient', mcp: 'wa_gift_mark_paid',
+  handler: async ({ ctx, bid, params }) => { core.requirePerm(ctx, bid, 'billing.write'); await core.q(ctx, 'UPDATE wa.gift_vouchers SET paid = true WHERE id = $1 AND business_id = $2', [params.id, bid]); return wa.sendGiftVoucher(ctx, bid, params.id); } });
+route({ method: 'POST', path: `${B}/wa/your-look`, tag: 'whatsapp-growth', summary: 'Send the customer their "your look" photo (only with their consent)', mcp: 'wa_send_your_look',
+  body: z.object({ customer_id: zId, media_url: z.string().url(), consent: z.boolean() }), handler: ({ ctx, bid, body }) => wa.sendYourLook(ctx, bid, body) });
