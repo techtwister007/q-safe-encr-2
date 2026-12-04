@@ -93,3 +93,28 @@ route({ method: 'GET', path: `${A}/wa/approval-policy`, tag: 'whatsapp-engine', 
   handler: ({ ctx, params }) => wa.getPolicy(ctx, params.aid) });
 route({ method: 'PUT', path: `${A}/wa/approval-policy/:action`, tag: 'whatsapp-engine', summary: 'Change the approval policy for one action type (human admins only); mode null resets to the default',
   body: z.object({ mode: z.enum(['direct', 'approval']).nullable() }), handler: ({ ctx, params, body }) => wa.setPolicy(ctx, params.aid, params.action, body.mode) });
+
+// ───────── Inbox (spec §5) ─────────
+const C = `${B}/wa/conversations/:id`;
+route({ method: 'GET', path: `${B}/wa/conversations`, tag: 'whatsapp-inbox', summary: 'Inbox: conversations with unread counts; filters unassigned, mine, bot, needs_reply, handover, leads, complaints, unread; search', mcp: 'wa_list_conversations',
+  query: z.object({ filter: z.enum(['all', 'unassigned', 'mine', 'bot', 'needs_reply', 'leads', 'complaints', 'handover', 'unread']).optional(), search: z.string().optional(), limit: z.coerce.number().int().max(200).optional() }),
+  handler: ({ ctx, bid, query }) => wa.listConversations(ctx, bid, query) });
+route({ method: 'GET', path: C, tag: 'whatsapp-inbox', summary: 'Thread: messages, 24-hour window timer, bot state, who is replying, customer side panel', mcp: 'wa_get_thread',
+  query: z.object({ limit: z.coerce.number().int().max(500).optional() }), handler: ({ ctx, bid, params, query }) => wa.getThread(ctx, bid, params.id, query) });
+route({ method: 'POST', path: `${C}/reply`, tag: 'whatsapp-inbox', summary: 'Reply: free-form text inside the 24-hour window, otherwise a template (template_key + data). Pauses the bot. Agent keys need whatsapp.agent_replies on', mcp: 'wa_reply',
+  body: z.object({ text: z.string().max(4096).optional(), template_key: z.string().optional(), data: z.record(z.string(), z.any()).optional(), force: z.boolean().optional() }),
+  handler: ({ ctx, bid, params, body }) => wa.replyToConversation(ctx, bid, params.id, body) });
+route({ method: 'POST', path: `${C}/lock`, tag: 'whatsapp-inbox', summary: '"Someone is replying" lock for 2 minutes (call while typing)', handler: ({ ctx, bid, params }) => wa.lockConversation(ctx, bid, params.id) });
+route({ method: 'POST', path: `${C}/takeover`, tag: 'whatsapp-inbox', summary: 'Take over: pause the bot in this chat', mcp: 'wa_take_over', handler: ({ ctx, bid, params }) => wa.takeOver(ctx, bid, params.id) });
+route({ method: 'POST', path: `${C}/handback`, tag: 'whatsapp-inbox', summary: 'Hand the chat back to the bot', mcp: 'wa_hand_back', handler: ({ ctx, bid, params }) => wa.handBack(ctx, bid, params.id) });
+route({ method: 'PATCH', path: C, tag: 'whatsapp-inbox', summary: 'Assign, label, close, mark read, block, or mark a contact private (owner)', mcp: 'wa_update_conversation',
+  body: z.object({ assigned_user_id: zId.nullable().optional(), labels_add: z.array(z.string().max(30)).optional(), labels_remove: z.array(z.string()).optional(), status: z.enum(['open', 'closed']).optional(), private: z.boolean().optional(), blocked: z.boolean().optional(), read: z.boolean().optional() }),
+  handler: ({ ctx, bid, params, body }) => wa.updateConversation(ctx, bid, params.id, body) });
+route({ method: 'POST', path: `${C}/notes`, tag: 'whatsapp-inbox', summary: 'Internal note on a chat (never sent)', mcp: 'wa_add_note',
+  body: z.object({ text: z.string().min(1).max(4000) }), handler: ({ ctx, bid, params, body }) => wa.addNote(ctx, bid, params.id, body.text) });
+route({ method: 'GET', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', summary: 'Saved replies', mcp: 'wa_list_saved_replies', handler: ({ ctx, bid }) => wa.listSavedReplies(ctx, bid) });
+route({ method: 'POST', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', summary: 'Create or update a saved reply', mcp: 'wa_save_reply',
+  body: z.object({ id: zId.optional(), title: z.string().min(1).max(60), body: z.string().min(1).max(4000) }), handler: ({ ctx, bid, body }) => wa.saveReply(ctx, bid, body) });
+route({ method: 'DELETE', path: `${B}/wa/saved-replies/:id`, tag: 'whatsapp-inbox', summary: 'Delete a saved reply', handler: ({ ctx, bid, params }) => wa.deleteSavedReply(ctx, bid, params.id) });
+route({ method: 'GET', path: `${B}/wa/inbox-stats`, tag: 'whatsapp-inbox', summary: 'Response times: median first response, average response, chats awaiting a reply', mcp: 'wa_inbox_stats',
+  query: z.object({ days: z.coerce.number().int().max(365).optional() }), handler: ({ ctx, bid, query }) => wa.inboxStats(ctx, bid, query.days) });

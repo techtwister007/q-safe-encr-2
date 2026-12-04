@@ -8,6 +8,7 @@ import { numberForBusiness, registerNumber, type NumberRow } from './numbers.ts'
 import { pumpOutbox } from './outbox.ts';
 import { fakeWa, type InboundEvent } from './providers/index.ts';
 import { pollStatuses, processQueue } from './send.ts';
+import { alertUnanswered } from './inbox.ts';
 import { approveAllOnFake, syncLibrary, syncTemplateStatuses } from './templates.ts';
 
 type Job = (now: Date) => Promise<unknown>;
@@ -44,6 +45,7 @@ export async function runEngine(opts: { now?: Date; periodic?: boolean } = {}) {
 registerEngineJob('template_status', 10 * 60_000, (now) => syncTemplateStatuses({ now }));
 registerEngineJob('status_poll', 60_000, (now) => pollStatuses({ now }));
 registerEngineJob('inbound_poll', 5 * 60_000, (now) => pollInbound({ now }));
+registerEngineJob('unanswered_alerts', 60_000, (now) => withTx(SYSTEM, (ctx) => alertUnanswered(ctx), { now }));
 registerEngineJob('stop_scope', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => expireStopScopes(ctx), { now }));
 
 let timer: NodeJS.Timeout | null = null;
