@@ -21,16 +21,16 @@ CC0 / Unsplash / Pexels). List every file here with its source and licence:
 | File | Source | Licence |
 |---|---|---|
 | hero.webp | Unsplash photo 1522337360788-8b13dee7a37e | Unsplash License |
-| staff-1.webp | Unsplash photo 1507003211169-0a1dd7228f2d | Unsplash License |
-| staff-2.webp | Unsplash photo 1494790108377-be9c29b29330 | Unsplash License |
-| staff-3.webp | Unsplash photo 1531123897727-8f129e1688ce | Unsplash License |
-| staff-4.webp | Unsplash photo 1573496359142-b8d87734a5a2 | Unsplash License |
+| staff-1.webp | Unsplash photo 1595152772835-219674b2a8a6 | Unsplash License |
+| staff-2.webp | Unsplash photo 1610030469983-98e550d6193c | Unsplash License |
+| staff-3.webp | Unsplash photo 1623091411395-09e79fdbfcf3 | Unsplash License |
+| staff-4.webp | Unsplash photo 1583391733956-3750e0ff4e8b | Unsplash License |
 | svc-haircut.webp | Unsplash photo 1562322140-8baeececf3df | Unsplash License |
 | svc-spa.webp | Unsplash photo 1560750588-73207b1ef5b8 | Unsplash License |
 | svc-colour.webp | Unsplash photo 1470259078422-826894b933aa | Unsplash License |
 | svc-facial.webp | Unsplash photo 1570172619644-dfd03ed5d881 | Unsplash License |
 | svc-beard.webp | Unsplash photo 1599351431202-1e0f0137899a | Unsplash License |
-| svc-bridal.webp | Unsplash photo 1487412947147-5cebf100ffc2 | Unsplash License |
+| svc-bridal.webp | Wikimedia Commons, "Happy bride with Indian bridal jewellery IMG 3589.jpg" | CC BY-SA 4.0 (cropped) |
 | svc-shampoo.webp | Unsplash photo 1519735777090-ec97162dc266 | Unsplash License |
 | gallery-1.webp | Unsplash photo 1521590832167-7bcbfaa6381f | Unsplash License |
 | gallery-2.webp | Unsplash photo 1559599101-f09722fb4948 | Unsplash License |
