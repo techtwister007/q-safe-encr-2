@@ -22,3 +22,4 @@ export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slic
 export const stars = (avg: number) => avg.toFixed(1);
 export const mapUrl = (b: { name: string; profile: any }) => b.profile?.map_url ?? (b.profile?.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${b.profile.address}`)}` : null);
 export const qs = (o: Record<string, string | null | undefined>) => { const p = new URLSearchParams(); for (const [k, v] of Object.entries(o)) if (v) p.set(k, v); const s = p.toString(); return s ? `?${s}` : ''; };
+export const monthShort = (ymd: string) => MN[Number(ymd.slice(5, 7)) - 1].slice(0, 3);

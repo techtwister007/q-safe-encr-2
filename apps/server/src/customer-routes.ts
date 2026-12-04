@@ -69,3 +69,4 @@ route({ method: 'GET', path: `${P}/bookings/:id/ics`, tag: 'customer-app', summa
 // ───────── Agency / owner: templates and colours ─────────
 route({ method: 'GET', path: '/ui-templates', tag: 'site', summary: 'Customer-app templates with default colours, presets and preview images', mcp: 'list_ui_templates', handler: async () => listUiTemplates() });
 route({ method: 'GET', path: '/businesses/:bid/site/palette', tag: 'site', summary: 'Contrast check of the draft colours (WCAG AA), an auto-fixed palette and the derived tokens', mcp: 'check_site_palette', handler: ({ ctx, bid }) => core.sitePalette(ctx, bid) });
+route({ method: 'POST', path: '/businesses/:bid/site/palette/check', tag: 'site', summary: 'Check a set of colours for readability and get an auto-fixed version (nothing saved)', body: z.object({ colors: z.record(z.string(), z.string()) }), handler: ({ ctx, bid, body }) => core.checkColors(ctx, bid, body.colors) });

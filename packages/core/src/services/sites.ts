@@ -245,3 +245,13 @@ export async function resolveSplash(ctx: Ctx, businessId: string, splash: any) {
   };
   return { lottie_url: await url(splash?.lottie_media_id), logo_url: await url(splash?.logo_media_id), background: (splash?.background as string | undefined) ?? null };
 }
+
+/** Check any set of colours against the template's contrast rules (live colour editor). */
+export async function checkColors(ctx: Ctx, businessId: string, colors: Record<string, string>) {
+  requirePerm(ctx, businessId, 'site.read');
+  for (const [k, v] of Object.entries(colors ?? {})) if (typeof v !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(v)) throw badRequest(`Colour ${k} must be a hex value like #C0525A`);
+  const s = await siteRow(ctx, businessId);
+  const rules = s.template_config?.contrast_rules ?? CONTRAST_RULES;
+  const check = checkPalette(colors, rules);
+  return { ok: check.ok, issues: check.issues, fixed: check.ok ? colors : autoFixPalette(colors, rules), derived: deriveTokens(check.ok ? colors : autoFixPalette(colors, rules)) };
+}

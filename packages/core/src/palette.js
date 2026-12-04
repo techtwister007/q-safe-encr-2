@@ -120,7 +120,7 @@ export function deriveTokens(c) {
     'accent-ink': ensureContrast(accent, [surface, bg], 4.5),
     'on-accent': onColor(accent),
     'border': mix(c.text || '#000000', bg, 0.88),
-    'surface-alt': mix(primary, surface, 0.06),
+    'surface-alt': mix(surface, primary, 0.06),
     'focus': ensureContrast(primary, [surface, bg], 3),
     'shadow': mix(primary, '#000000', 0.5),
   };

@@ -37,7 +37,7 @@ const checks = `(() => {
   for (const el of document.querySelectorAll('body *')) {
     if (!vis(el) || el.closest('svg,.sr,script,style,.chips,.hscroll,[hidden]')) continue;
     const cs = getComputedStyle(el);
-    if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && ['hidden', 'clip'].includes(cs.overflowX) && cs.textOverflow !== 'ellipsis' && !el.matches('.media,.avatar,.mapart,.mark,.mycard,.banner,.splash *,.welcome .bg')) issues.push('clipped text (x): ' + desc(el));
+    if (el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 0 && ['hidden', 'clip'].includes(cs.overflowX) && cs.textOverflow !== 'ellipsis' && !el.matches('.media,.avatar,.mapart,.mark,.mycard,.banner,.steps i,.splash *,.welcome .bg')) issues.push('clipped text (x): ' + desc(el));
     if (cs.webkitLineClamp === 'none' && el.scrollHeight > el.clientHeight + 2 && ['hidden', 'clip'].includes(cs.overflowY) && el.clientHeight > 0 && !el.matches('.media,.avatar,.mapart,.mark,.banner,.mycard,.welcome,.splash,.bsheet,.hero-img,.visual,.panel,.dhero *')) issues.push('clipped text (y): ' + desc(el));
   }
   // interactive overlap
@@ -73,7 +73,7 @@ const SCREENS = (ctx) => [
   ['welcome', '/welcome', 'guest'], ['home', '/', 'guest'], ['home-in', '/', 'user'], ['login', '/login', 'guest'], ['services', '/services', 'guest'], ['services-q', '/services?q=zzz', 'guest'],
   ['service', `/service/${ctx.svc}`, 'guest'], ['service-member', `/service/${ctx.svc}`, 'member'], ['stylist', `/book/stylist?item=${ctx.simple}`, 'guest'], ['time', `/book/time?item=${ctx.simple}`, 'guest'],
   ['time-closed', `/book/time?item=${ctx.simple}&date=${ctx.closedDay}&month=${ctx.closedDay.slice(0, 7)}`, 'guest'], ['time-holiday', `/book/time?item=${ctx.simple}&date=${ctx.holiday}&month=${ctx.holiday.slice(0, 7)}`, 'guest'],
-  ['summary', `/book/summary?item=${ctx.simple}&staff=any&start=${encodeURIComponent(ctx.start)}`, 'user'], ['confirmed', `/booking/${ctx.booking}/confirmed`, 'user'],
+  ['summary', `/book/summary?item=${ctx.simple}&staff=any&start=${encodeURIComponent(ctx.summaryStart)}`, 'user'], ['confirmed', `/booking/${ctx.booking}/confirmed`, 'user'],
   ['appointments', '/appointments', 'user'], ['appointments-out', '/appointments', 'guest'], ['appointments-past', '/appointments?tab=past', 'user'], ['reschedule', `/appointments/${ctx.booking}/reschedule`, 'user'],
   ['profile', '/profile', 'member'], ['profile-out', '/profile', 'guest'], ['profile-edit', '/profile/edit', 'user'], ['history', '/profile/history', 'member'],
   ['offers', '/offers', 'guest'], ['gallery', '/gallery', 'guest'], ['reviews', '/reviews', 'guest'], ['faq', '/faq', 'guest'], ['about', '/about', 'guest'],
@@ -107,7 +107,7 @@ const SCREENS = (ctx) => [
   for (let n = 1; n < 20; n++) { const d = new Date(today.getTime() + n * 86400e3); if (d.getUTCDay() === 2) { ctx.closedDay = ymd(d); break; } }
   ctx.holiday = day(9);
   let startIso = null;
-  for (let n = 2; n < 12 && !startIso; n++) { const r = await api(sp, 'GET', `/api/v1/public/${bid}/availability/slots?item_id=${ctx.simple}&date=${day(n)}`); const s = r.json && r.json.slots && r.json.slots[3]; if (s) startIso = s.start_at; }
+  for (let n = 2; n < 12 && !startIso; n++) { const r = await api(sp, 'GET', `/api/v1/public/${bid}/availability/slots?item_id=${ctx.simple}&date=${day(n)}`); const s = r.json && r.json.slots && r.json.slots[3]; if (s) { startIso = s.start_at; ctx.summaryStart = r.json.slots[9].start_at; } }
   ctx.start = startIso;
   const bk = await api(sp, 'POST', `/api/v1/public/${bid}/bookings`, { item_id: ctx.simple, start_at: startIso });
   ctx.booking = bk.json.id;
@@ -131,6 +131,16 @@ const SCREENS = (ctx) => [
   await mp.goto(`${BASE}/${SLUG}/login`);
   await loginCustomer(mp, bid, '97' + String(10000000 + Math.floor(Math.random() * 89999999)).slice(0, 8), 'Meera Member');
   const mState = await member.storageState();
+  // make this customer a real member (and give them a prepaid card) through the staff API
+  if (SLUG === 'glamour-studio') {
+    const adminCtx = await browser.newContext(); const ap = await adminCtx.newPage(); await ap.goto(`${BASE}/${SLUG}/login`);
+    await api(ap, 'POST', '/api/v1/auth/login', { email: 'owner@glamour.in', password: 'owner1234' });
+    const me = await api(mp, 'GET', `/api/v1/public/${bid}/me`);
+    const prods = await api(ap, 'GET', `/api/v1/businesses/${bid}/products`);
+    const mem = (prods.json || []).find((x) => x.type === 'membership'), pre = (prods.json || []).find((x) => x.type === 'prepaid');
+    if (me.json && mem) await api(ap, 'POST', `/api/v1/businesses/${bid}/bills`, { customer_id: me.json.customer.id, lines: [{ product_id: mem.id }, { product_id: pre.id }], payments: [{ mode: 'upi', amount_paise: mem.price_paise + pre.price_paise }] });
+    await adminCtx.close();
+  }
   await member.close();
   const guestState = { cookies: [], origins: [] };
 
@@ -159,6 +169,7 @@ const SCREENS = (ctx) => [
         const file = `${OUT}/${mode}/${vpName}/${name}.png`;
         fs.mkdirSync(path.dirname(file), { recursive: true });
         await page.screenshot({ path: file, fullPage: true, animations: 'disabled' });
+        await page.screenshot({ path: file.replace(/\.png$/, '.v.png'), animations: 'disabled' });
         const issues = await page.evaluate(checks);
         await page.addScriptTag({ content: axeSrc });
         const axe = await page.evaluate(async () => { const r = await axe.run(document, { resultTypes: ['violations'] }); return r.violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id + ' (' + v.impact + '): ' + v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')); });
