@@ -3,6 +3,7 @@ import { badRequest, notFound } from '../errors.ts';
 import { localDate, monthOf } from '../util.ts';
 import { audit } from './audit.ts';
 import { emit } from './events.ts';
+import { flags } from './flags.ts';
 import { registerApprovalExecutor, requestApproval } from './approvals.ts';
 import type { PEntitlement } from './pricing.ts';
 
@@ -64,9 +65,17 @@ export async function customerBalances(ctx: Ctx, customerId: string) {
   const ents = await usableEntitlements(ctx, customerId);
   const loyalty = await loyaltyBalance(ctx, customerId);
   const items = new Map((await q(ctx, `SELECT id, name FROM catalogue_items WHERE id = ANY($1)`, [ents.flatMap((e) => Object.keys(e.sessions))])).map((i) => [i.id, i.name]));
+  const cust = await one<{ business_id: string }>(ctx, 'SELECT business_id FROM customers WHERE id = $1', [customerId]);
+  const rule = cust ? (await flags(ctx, cust.business_id))['loyalty.rule'] as any : null;
+  const expiring = cust && rule?.type === 'percent' && rule.expiry_days && loyalty.points > 0
+    ? await pointsToExpire(ctx, cust.business_id, new Date(ctx.now.getTime() - (rule.expiry_days - 30) * 86400000), customerId) : [];
   return {
     prepaid_paise: ents.filter((e) => e.type === 'prepaid').reduce((a, e) => a + e.prepaid_balance, 0),
     points: loyalty.points,
+    /** what the points are worth at the counter */
+    points_value_paise: rule?.type === 'percent' ? loyalty.points * (rule.point_value_paise ?? 0) : 0,
+    /** points that will expire within 30 days (when the loyalty rule has expiry_days) */
+    points_expiring_30d: expiring[0]?.expire ?? 0,
     stamps: loyalty.stamps,
     entitlements: ents.map((e) => ({
       id: e.id, type: e.type, name: e.name, expires_at: e.expires_at, shared_from_family: e.customer_id !== customerId,
@@ -228,4 +237,28 @@ export async function importBalance(ctx: Ctx, businessId: string, customerId: st
     for (const x of input.package) await addLedger(ctx, { business_id: businessId, customer_id: customerId, entitlement_id: e.id, kind: 'session', item_id: x.item_id, delta: x.sessions, reason: 'import' });
   }
   if (input.points && input.points > 0) await addLedger(ctx, { business_id: businessId, customer_id: customerId, kind: 'points', delta: input.points, reason: 'import' });
+}
+
+/**
+ * Points expire first-in-first-out: points earned before the cutoff expire unless they were already used
+ * (every deduction — redemption, reversal, earlier expiry — counts against the oldest points first).
+ */
+async function pointsToExpire(ctx: Ctx, businessId: string, cutoff: Date, customerId?: string) {
+  return q<{ customer_id: string; expire: number }>(ctx, `
+    SELECT customer_id, least(bal, old_credit - debits)::int AS expire FROM (
+      SELECT customer_id, sum(delta) AS bal,
+        coalesce(sum(delta) FILTER (WHERE delta > 0 AND created_at < $2), 0) AS old_credit,
+        coalesce(-sum(delta) FILTER (WHERE delta < 0), 0) AS debits
+      FROM ledger_entries WHERE business_id = $1 AND kind = 'points' AND ($3::uuid IS NULL OR customer_id = $3)
+      GROUP BY customer_id) s
+    WHERE least(bal, old_credit - debits) > 0`, [businessId, cutoff, customerId ?? null]);
+}
+
+/** Expire loyalty points older than the rule's expiry_days. Safe to run repeatedly (already-expired points count as used). */
+export async function expirePoints(ctx: Ctx, businessId: string) {
+  const rule = (await flags(ctx, businessId))['loyalty.rule'] as any;
+  if (!(await flags(ctx, businessId))['loyalty.enabled'] || rule?.type !== 'percent' || !rule.expiry_days) return 0;
+  const rows = await pointsToExpire(ctx, businessId, new Date(ctx.now.getTime() - rule.expiry_days * 86400000));
+  for (const r of rows) await addLedger(ctx, { business_id: businessId, customer_id: r.customer_id, kind: 'points', delta: -r.expire, reason: 'expire', note: `Points older than ${rule.expiry_days} days` });
+  return rows.reduce((a, r) => a + r.expire, 0);
 }

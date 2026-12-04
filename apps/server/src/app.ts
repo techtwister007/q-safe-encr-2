@@ -22,17 +22,19 @@ export function errorBody(e: unknown): { status: number; body: any } {
   return { status: 500, body: { error: { code: 'internal', message: 'Something went wrong', details: null } } };
 }
 
-/** Simple in-memory fixed-window limiter (per process). */
-const buckets = new Map<string, { n: number; reset: number }>();
-export function rateLimit(key: string, max: number, windowMs: number): boolean {
-  const now = Date.now();
-  const b = buckets.get(key);
-  if (!b || b.reset < now) { buckets.set(key, { n: 1, reset: now + windowMs }); return true; }
-  b.n++;
-  return b.n <= max;
-}
+/** Shared (Postgres) rate limiter; see core.rateLimit. */
+export const rateLimit = (key: string, max: number, windowMs: number) => core.rateLimit(key, max, windowMs);
+
+/**
+ * Client IP for rate limits. Behind our reverse proxy (Caddy) the proxy appends the real client address as the last
+ * X-Forwarded-For hop, so we use that one (earlier hops can be forged). Behind a CDN set TRUSTED_IP_HEADER
+ * (e.g. cf-connecting-ip).
+ */
 export function clientIp(c: Context) {
-  return (c.req.header('x-forwarded-for') ?? '').split(',')[0].trim() || c.req.header('x-real-ip') || 'local';
+  const trusted = process.env.TRUSTED_IP_HEADER;
+  if (trusted && c.req.header(trusted)) return c.req.header(trusted)!.trim();
+  const hops = (c.req.header('x-forwarded-for') ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return hops[hops.length - 1] || c.req.header('x-real-ip') || 'local';
 }
 
 async function resolveActor(c: Context<Env>): Promise<void> {
@@ -92,7 +94,7 @@ export function createApp() {
   // auth
   api.post('/auth/login', async (c) => {
     const ip = clientIp(c);
-    if (!rateLimit(`login:${ip}`, 10, 10 * 60000)) throw new core.AppError(429, 'rate_limited', 'Too many attempts, try again in a few minutes');
+    if (!await rateLimit(`login:${ip}`, 10, 10 * 60000)) throw new core.AppError(429, 'rate_limited', 'Too many attempts, try again in a few minutes');
     const body = z.object({ email: z.string(), password: z.string() }).parse(await c.req.json());
     const r = await core.login(body.email, body.password);
     setCookie(c, 'vs_session', r.token, { httpOnly: true, sameSite: 'Lax', path: '/', secure: core.publicBase().startsWith('https'), maxAge: 30 * 86400 });
@@ -103,7 +105,7 @@ export function createApp() {
     if (!actor) throw core.unauthorized();
     const body = z.object({ business_id: z.string().uuid(), member_id: z.string().uuid(), pin: z.string() }).parse(await c.req.json());
     if (!actor.platform && !actor.businessIds.includes(body.business_id)) throw core.forbidden();
-    if (!rateLimit(`pin:${body.business_id}:${clientIp(c)}`, 10, 5 * 60000)) throw new core.AppError(429, 'rate_limited', 'Too many attempts');
+    if (!await rateLimit(`pin:${body.business_id}:${clientIp(c)}`, 10, 5 * 60000)) throw new core.AppError(429, 'rate_limited', 'Too many attempts');
     const r = await core.pinLogin(body.business_id, body.member_id, body.pin);
     setCookie(c, 'vs_session', r.token, { httpOnly: true, sameSite: 'Lax', path: '/', secure: core.publicBase().startsWith('https'), maxAge: 86400 });
     return c.json({ ...r, me: await core.me(await core.actorForSession(r.token)) });

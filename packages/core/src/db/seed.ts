@@ -6,7 +6,7 @@
 import {
   migrate, withTx, SYSTEM, bootstrapPlatform, createAgency, createBusiness, addBusinessMember, createUser, q, setupDemoSalon, createCustomer, createOrder,
   createBooking, createLead, addReputationSnapshot, createSmartLink, publishSite, updateSiteDraft, submitClosing, createApiKey, actorForUser, closePools,
-  zonedTime, localDate, addDays, requestBooking, previewBill, expectedForDay,
+  zonedTime, localDate, addDays, requestBooking, previewBill, expectedForDay, generateMonthlyReport,
 } from '../index.ts';
 
 const reset = process.argv.includes('--reset');
@@ -54,8 +54,11 @@ await withTx(SYSTEM, async (ctx) => {
   }
 }, { now: zonedTime(addDays(today, -61), '10:00') });
 
-let rnd = 7;
-const rand = (n: number) => { rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd % n; };
+// mulberry32: small deterministic PRNG with well-mixed low bits (so customers get realistic, varied visit counts)
+let seed = 7;
+const rand = (n: number) => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return (((t ^ (t >>> 14)) >>> 0) % n); };
+// a few regulars, many occasional customers
+const pickCustomer = () => customers[Math.min(customers.length - 1, Math.floor(Math.pow(rand(1000) / 1000, 1.6) * customers.length))];
 const services = [
   () => ({ item_id: d.haircut.id, variant_id: d.haircut.variants[rand(2)].id }), () => ({ item_id: d.spa.id, variant_id: d.spa.variants[rand(3)].id }),
   () => ({ item_id: d.facial.id }), () => ({ item_id: d.beard.id }), () => ({ item_id: d.colour.id, price_paise: 150000 + rand(10) * 25000 }),
@@ -66,7 +69,7 @@ for (let day = 60; day >= 1; day--) {
   if (new Date(`${date}T00:00:00Z`).getUTCDay() === 2) continue; // closed Tuesdays
   const bills = 3 + rand(5);
   for (let b = 0; b < bills; b++) {
-    const c = customers[rand(customers.length)];
+    const c = pickCustomer();
     const lines = [{ ...services[rand(services.length)](), staff_id: staff[rand(3)] }];
     if (rand(3) === 0) lines.push({ ...services[rand(services.length)](), staff_id: staff[rand(3)] });
     await withTx(SYSTEM, async (ctx) => {
@@ -105,6 +108,9 @@ await withTx(SYSTEM, async (ctx) => {
   await createSmartLink(ctx, salon.id, { placement: 'counter', label: 'Counter NFC standee', code: 'glam' });
   await createSmartLink(ctx, salon.id, { placement: 'mirror', label: 'Mirror QR' });
 });
+
+// last month's report as a draft for the agency to review
+await withTx(SYSTEM, (ctx) => generateMonthlyReport(ctx, salon.id, addDays(today.slice(0, 7) + '-01', -1).slice(0, 7)));
 
 // pretend the WhatsApp system delivered everything that was due before today
 await withTx(SYSTEM, (ctx) => q(ctx, `UPDATE message_requests SET status = 'delivered', dispatched_at = send_after, status_at = send_after WHERE status = 'pending' AND send_after < $1`, [zonedTime(today, '00:00')]));

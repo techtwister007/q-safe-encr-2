@@ -209,3 +209,27 @@ export function deepMerge<T>(base: T, patch: unknown): T {
   }
   return out as T;
 }
+
+/** Read the first worksheet of an Excel (.xlsx) file into rows keyed by the header row (same shape as parseCsv). */
+export async function parseXlsx(data: Buffer): Promise<Record<string, string>[]> {
+  const { default: ExcelJS } = await import('exceljs');
+  const wb = new ExcelJS.Workbook();
+  try { await wb.xlsx.load(data as any); } catch { throw new Error('Could not read the Excel file. Save it as .xlsx (or CSV) and try again.'); }
+  const ws = wb.worksheets[0];
+  if (!ws) return [];
+  const cellText = (v: any, text: string): string => {
+    if (v instanceof Date) return v.toISOString().slice(0, 10);
+    if (v && typeof v === 'object' && 'result' in v) return cellText(v.result, String(v.result ?? ''));
+    if (typeof v === 'number') return Number.isInteger(v) ? String(v) : String(v);
+    return (text ?? '').toString();
+  };
+  const rows: string[][] = [];
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    const vals: string[] = [];
+    for (let c = 1; c <= ws.columnCount; c++) { const cell = row.getCell(c); vals.push(cellText(cell.value, cell.text).trim()); }
+    if (vals.some((v) => v !== '')) rows.push(vals);
+  });
+  if (!rows.length) return [];
+  const header = rows[0].map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
+  return rows.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])));
+}

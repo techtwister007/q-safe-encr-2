@@ -80,8 +80,8 @@ route({ method: 'POST', path: `${B}/customers/:cid/send-link`, tag: 'customers',
   body: z.object({ kind: z.enum(['review', 'card', 'booking', 'prices', 'instagram']) }), handler: ({ ctx, bid, params, body }) => core.sendLink(ctx, bid, params.cid, body.kind) });
 route({ method: 'POST', path: `${B}/customers/:cid/consent`, tag: 'customers', summary: 'Record WhatsApp opt-in / opt-out', mcp: 'set_consent',
   body: z.object({ status: z.enum(['opted_in', 'opted_out']), source: z.string().default('counter') }), handler: ({ ctx, bid, params, body }) => core.setConsent(ctx, bid, params.cid, body.status, body.source) });
-route({ method: 'POST', path: `${B}/customers/import`, tag: 'customers', summary: 'Import customers from CSV or VCF (contacts); balances can come with them', mcp: 'import_customers',
-  body: z.object({ format: z.enum(['csv', 'vcf']), content: z.string().max(5_000_000), consent: z.enum(['opted_in', 'unknown']).optional() }), handler: ({ ctx, bid, body }) => core.importCustomers(ctx, bid, body) });
+route({ method: 'POST', path: `${B}/customers/import`, tag: 'customers', summary: 'Import customers from CSV, Excel (.xlsx, base64 content) or VCF (phone contacts); balances can come with them', mcp: 'import_customers',
+  body: z.object({ format: z.enum(['csv', 'vcf', 'xlsx']), content: z.string().max(15_000_000), consent: z.enum(['opted_in', 'unknown']).optional() }), handler: ({ ctx, bid, body }) => core.importCustomers(ctx, bid, body) });
 route({ method: 'POST', path: `${B}/customers/:cid/import-balance`, tag: 'customers', summary: 'Bring over an existing balance from a previous system',
   body: z.object({ prepaid_paise: zPaise.optional(), points: z.number().int().optional(), expires_at: z.string().optional().nullable(), package: z.array(z.object({ item_id: zId, sessions: z.number().int() })).optional(), note: z.string().optional() }),
   handler: ({ ctx, bid, params, body }) => core.importBalance(ctx, bid, params.cid, body as any) });
@@ -171,6 +171,11 @@ route({ method: 'POST', path: `${B}/campaigns/:id/cancel`, tag: 'growth', summar
 route({ method: 'GET', path: `${B}/reports`, tag: 'growth', summary: 'Monthly reports', mcp: 'list_reports', handler: ({ ctx, bid }) => core.listReports(ctx, bid) });
 route({ method: 'GET', path: `${B}/reports/:period`, tag: 'growth', summary: 'One monthly report', mcp: 'get_report', handler: ({ ctx, bid, params }) => core.getReport(ctx, bid, params.period) });
 route({ method: 'POST', path: `${B}/reports`, tag: 'growth', summary: 'Generate (or regenerate) a monthly report draft', mcp: 'generate_report', body: z.object({ month: zMonth }), handler: ({ ctx, bid, body }) => core.generateMonthlyReport(ctx, bid, body.month) });
+route({ method: 'GET', path: `${B}/reports/:period/pdf`, tag: 'growth', summary: 'Monthly report as PDF', raw: true, handler: async ({ ctx, bid, params }) => {
+  const r = await core.getReport(ctx, bid, params.period);
+  const b = await core.one(ctx, 'SELECT name FROM businesses WHERE id = $1', [bid]);
+  return new Response(await core.reportPdf(r, b.name) as any, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="report-${params.period}.pdf"` } });
+} });
 route({ method: 'POST', path: `${B}/reports/:period/send`, tag: 'growth', summary: 'Agency reviewed: send report to the owner', mcp: 'send_report', body: z.object({ note: z.string().optional() }), handler: ({ ctx, bid, params, body }) => core.sendReport(ctx, bid, params.period, body.note) });
 
 // ───────── Approvals, audit, events ─────────
@@ -199,11 +204,22 @@ route({ method: 'POST', path: `${B}/links`, tag: 'links', summary: 'Create a sma
 route({ method: 'PATCH', path: `${B}/links/:id`, tag: 'links', summary: 'Change where a printed card points (no reprint needed)', mcp: 'update_link',
   body: z.object({ placement: z.string().optional(), label: z.string().optional().nullable(), kind: z.enum(['tap_page', 'redirect']).optional(), destination: z.string().optional().nullable(), buttons: z.array(z.enum(core.TAP_BUTTONS)).optional().nullable(), active: z.boolean().optional() }),
   handler: ({ ctx, bid, params, body }) => core.updateSmartLink(ctx, bid, params.id, body) });
-route({ method: 'GET', path: `${B}/links/:id/qr`, tag: 'links', summary: 'QR code (svg or png) for printing', raw: true, query: z.object({ format: z.enum(['svg', 'png']).optional() }),
+route({ method: 'GET', path: `${B}/links/print.pdf`, tag: 'links', summary: 'Printable QR artwork for every active placement + NFC write-and-lock guide (PDF)', raw: true,
+  handler: async ({ ctx, bid }) => {
+    const links = (await core.listSmartLinks(ctx, bid)).filter((l: any) => l.active);
+    const b = await core.one(ctx, 'SELECT name FROM businesses WHERE id = $1', [bid]);
+    const pdf = await core.qrSheetPdf(b.name, links);
+    return new Response(pdf as any, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="qr-cards.pdf"` } });
+  } });
+route({ method: 'GET', path: `${B}/links/:id/qr`, tag: 'links', summary: 'QR code for printing (svg, png, or pdf with the NFC guide)', raw: true, query: z.object({ format: z.enum(['svg', 'png', 'pdf']).optional() }),
   handler: async ({ ctx, bid, params, query }) => {
     const l = (await core.listSmartLinks(ctx, bid)).find((x: any) => x.id === params.id);
     if (!l) throw core.notFound('Link');
     const fmt = query.format ?? 'svg';
+    if (fmt === 'pdf') {
+      const b = await core.one(ctx, 'SELECT name FROM businesses WHERE id = $1', [bid]);
+      return new Response(await core.qrSheetPdf(b.name, [l]) as any, { headers: { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${l.code}.pdf"` } });
+    }
     const body = await core.qrCode(`${l.url}?s=qr`, fmt);
     return new Response(body as any, { headers: { 'content-type': fmt === 'png' ? 'image/png' : 'image/svg+xml', 'content-disposition': `inline; filename="${l.code}.${fmt}"` } });
   } });

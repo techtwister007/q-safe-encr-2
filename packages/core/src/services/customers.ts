@@ -1,6 +1,6 @@
 import { hasPerm, one, q, requirePerm, type Ctx } from '../context.ts';
 import { badRequest, conflict, notFound } from '../errors.ts';
-import { addDays, localDate, maskPhone, normalizePhone, parseCsv, parseVcf, requirePhone } from '../util.ts';
+import { addDays, localDate, maskPhone, normalizePhone, parseCsv, parseVcf, parseXlsx, requirePhone } from '../util.ts';
 import { audit } from './audit.ts';
 import { emit } from './events.ts';
 import { flags } from './flags.ts';
@@ -245,9 +245,13 @@ export interface ImportResult { created: number; updated: number; skipped: numbe
  * Import customers from CSV (columns: name, phone, birthday, anniversary, gender, notes, prepaid_balance, points)
  * or vCard. Rows with an existing phone+name are updated (merge), never duplicated.
  */
-export async function importCustomers(ctx: Ctx, businessId: string, input: { format: 'csv' | 'vcf'; content: string; consent?: 'opted_in' | 'unknown' }): Promise<ImportResult> {
+export async function importCustomers(ctx: Ctx, businessId: string, input: { format: 'csv' | 'vcf' | 'xlsx'; content: string; consent?: 'opted_in' | 'unknown' }): Promise<ImportResult> {
   requirePerm(ctx, businessId, 'data.import');
-  const rows: Record<string, string>[] = input.format === 'vcf' ? parseVcf(input.content).map((c) => ({ name: c.name, phone: c.phone })) : parseCsv(input.content);
+  let rows: Record<string, string>[];
+  if (input.format === 'vcf') rows = parseVcf(input.content).map((c) => ({ name: c.name, phone: c.phone }));
+  else if (input.format === 'xlsx') {
+    try { rows = await parseXlsx(Buffer.from(input.content.replace(/^data:[^,]+,/, ''), 'base64')); } catch (e) { throw badRequest((e as Error).message); }
+  } else rows = parseCsv(input.content);
   const res: ImportResult = { created: 0, updated: 0, skipped: 0, errors: [] };
   const seen = new Set<string>();
   let i = 0;

@@ -125,7 +125,7 @@ export function publicPages() {
 
   app.get('/media/*', async (c) => {
     const rel = c.req.path.slice('/media/'.length);
-    if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png|webp|gif|svg)$/.test(rel)) return c.notFound();
+    if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}(-\d{2,4})?\.(jpg|png|webp|gif|svg)$/.test(rel)) return c.notFound();
     try {
       const buf = await readFile(path.join(core.mediaDir(), rel));
       const ext = rel.split('.').pop()!;
@@ -147,7 +147,8 @@ export function publicPages() {
     const link = await core.withTx(core.SYSTEM, (ctx) => core.linkByCode(ctx, c.req.param('code')));
     if (!link || !link.active || link.business_status !== 'active') return c.html(page({ title: 'Link not active', body: '<main><h1>This link is not active</h1></main>' }), 404);
     const source = c.req.query('s') ?? 'nfc';
-    await core.withTx(core.publicActor(link.business_id), (ctx) => core.recordLinkEvent(ctx, link, 'open', { source }));
+    // counts are spam-protected: one visitor can add at most 20 opens an hour
+    if (await rateLimit(`tap:${link.id}:${clientIp(c)}`, 20, 60 * 60000)) await core.withTx(core.publicActor(link.business_id), (ctx) => core.recordLinkEvent(ctx, link, 'open', { source }));
     const buttons = await core.withTx(core.publicActor(link.business_id), (ctx) => core.tapButtons(ctx, link.business_id, link));
     if (link.kind === 'redirect') {
       const dest = buttons.find((b) => b.key === link.destination)?.href ?? link.destination;
@@ -164,7 +165,7 @@ export function publicPages() {
     const buttons = await core.withTx(core.publicActor(link.business_id), (ctx) => core.tapButtons(ctx, link.business_id, link));
     const btn = buttons.find((b) => b.key === c.req.param('button'));
     if (!btn) return c.notFound();
-    await core.withTx(core.publicActor(link.business_id), (ctx) => core.recordLinkEvent(ctx, link, 'click', { button: btn.key, source: c.req.query('s') ?? 'nfc' }));
+    if (await rateLimit(`tapc:${link.id}:${clientIp(c)}`, 30, 60 * 60000)) await core.withTx(core.publicActor(link.business_id), (ctx) => core.recordLinkEvent(ctx, link, 'click', { button: btn.key, source: c.req.query('s') ?? 'nfc' }));
     return c.redirect(btn.href!, 302);
   });
 
@@ -235,7 +236,7 @@ export function publicPages() {
   pub.post('/book', async (c) => {
     const b = biz(c);
     const t = await siteTheme(b.id);
-    if (!rateLimit(`book:${b.id}:${clientIp(c)}`, 5, 60 * 60000)) return c.html(page({ title: b.name, theme: t.theme, body: '<main><p class="notice err">Too many requests. Please call or WhatsApp us.</p></main>' }), 429);
+    if (!await rateLimit(`book:${b.id}:${clientIp(c)}`, 5, 60 * 60000)) return c.html(page({ title: b.name, theme: t.theme, body: '<main><p class="notice err">Too many requests. Please call or WhatsApp us.</p></main>' }), 429);
     const f = await c.req.parseBody();
     if (f.website) return c.html(page({ title: b.name, theme: t.theme, body: '<main><p class="notice ok">Thanks!</p></main>' })); // honeypot
     const parse = (v: unknown) => { const [item_id, variant_id] = String(v ?? '').split(':'); return item_id ? { item_id, variant_id: variant_id || null } : null; };
@@ -260,7 +261,7 @@ export function publicPages() {
   });
   pub.post('/card', async (c) => {
     const b = biz(c), t = await siteTheme(b.id);
-    if (!rateLimit(`card:${b.id}:${clientIp(c)}`, 5, 60 * 60000)) return c.html(page({ title: b.name, theme: t.theme, body: '<main><p class="notice err">Too many requests.</p></main>' }), 429);
+    if (!await rateLimit(`card:${b.id}:${clientIp(c)}`, 5, 60 * 60000)) return c.html(page({ title: b.name, theme: t.theme, body: '<main><p class="notice err">Too many requests.</p></main>' }), 429);
     const f = await c.req.parseBody();
     try {
       const r = await core.withTx(core.publicActor(b.id), (ctx) => core.requestCardLink(ctx, b.id, String(f.phone ?? '')));
@@ -325,12 +326,18 @@ export function publicPages() {
     return c.html(page({ title: b.name, theme: t.theme, footerCredit: t.footerCredit, body: `<main><h1>Thank you!</h1>${ask}</main>` }));
   });
 
+  pub.get('/r/:token/pdf', async (c) => {
+    const b = biz(c);
+    const r = await core.withTx(core.publicActor(b.id), (ctx) => core.reportPage(ctx, b.id, c.req.param('token')));
+    const pdf = await core.reportPdf(r, b.name);
+    return c.body(pdf as any, 200, { 'content-type': 'application/pdf', 'content-disposition': `inline; filename="${b.slug}-${r.period}.pdf"`, 'x-robots-tag': 'noindex' });
+  });
   pub.get('/r/:token', async (c) => {
     const b = biz(c), t = await siteTheme(b.id);
     const r = await core.withTx(core.publicActor(b.id), (ctx) => core.reportPage(ctx, b.id, c.req.param('token')));
     const d = r.data;
     const i = d.insights, g = d.growth;
-    const body = `<main><h1>${esc(b.name)} · ${esc(r.period)} report</h1>${d.agency_note ? `<p class="notice">${esc(d.agency_note)}</p>` : ''}<ul>${d.highlights.map((h: string) => `<li>${esc(h)}</li>`).join('')}</ul>
+    const body = `<main><h1>${esc(b.name)} · ${esc(r.period)} report</h1><p><a class="btn alt" href="${baseFor(c, b.slug)}/r/${esc(c.req.param('token'))}/pdf">Download PDF</a></p>${d.agency_note ? `<p class="notice">${esc(d.agency_note)}</p>` : ''}<ul>${d.highlights.map((h: string) => `<li>${esc(h)}</li>`).join('')}</ul>
       <h2>Sales</h2><div class="grid"><div class="card">Sales<br><b>${rs(i.sales)}</b></div><div class="card">Collected<br><b>${rs(i.collected_paise)}</b></div><div class="card">Bills<br><b>${i.bills}</b></div><div class="card">Average bill<br><b>${rs(i.avg_bill_paise)}</b></div></div>
       <h2>By stylist</h2><table><tr><th>Stylist</th><th>Services</th><th>Revenue</th><th>Commission</th></tr>${i.by_staff.map((s: any) => `<tr><td>${esc(s.name)}</td><td>${s.services}</td><td>${rs(s.revenue_paise)}</td><td>${rs(s.commission_paise)}</td></tr>`).join('')}</table>
       <h2>Growth</h2><div class="grid"><div class="card">Came back after reminders<br><b>${g.returned_after_reminders.customers}</b> · ${rs(g.returned_after_reminders.revenue_paise)}</div><div class="card">Messages sent<br><b>${g.messages_sent_total}</b></div><div class="card">Card taps<br><b>${g.taps.reduce((a: number, x: any) => a + x.opens, 0)}</b></div>${g.reputation ? `<div class="card">Google rating<br><b>${g.reputation.rating}★</b> (${g.reputation.reviews})</div>` : ''}</div>

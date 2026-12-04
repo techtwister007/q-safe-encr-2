@@ -5,7 +5,7 @@ import { emit } from './events.ts';
 import { flags } from './flags.ts';
 import { claimDueMessages, enqueueMessage } from './messaging.ts';
 import { customerLinks, publicBase } from './urls.ts';
-import { expireEntitlements } from './ledger.ts';
+import { expireEntitlements, expirePoints } from './ledger.ts';
 import { todayMetrics } from './metrics.ts';
 import { generateMonthlyReport, prepareFestivalKits, revisitDue, sendCampaign } from './growth.ts';
 
@@ -108,6 +108,7 @@ export async function runBusinessAutomations(ctx: Ctx, businessId: string): Prom
     }
   }
   inc(c, 'entitlements_expired', await expireEntitlements(ctx, businessId));
+  inc(c, 'points_expired', await expirePoints(ctx, businessId));
 
   // 5. Stale leads → owner alert
   const staleHours = Number(f['leads.stale_hours']);

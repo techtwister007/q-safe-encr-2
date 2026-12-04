@@ -164,29 +164,69 @@ export async function businessForHost(ctx: Ctx, host: string) {
 
 // ───────── Media ─────────
 const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
-export const MEDIA_MAX_BYTES = 5 * 1024 * 1024;
+export const MEDIA_MAX_BYTES = 15 * 1024 * 1024; // phone photos; compressed on upload
 export function mediaDir() { return process.env.MEDIA_DIR ?? path.resolve(process.cwd(), 'data/media'); }
 
+/** Public URL for a stored file; set MEDIA_CDN_URL to serve media from a CDN (e.g. https://cdn.vectorscale.in/media). */
+export function mediaUrl(key: string) {
+  const cdn = process.env.MEDIA_CDN_URL?.replace(/\/$/, '');
+  return cdn ? `${cdn}/${key}` : `/media/${key}`;
+}
+const MEDIA_WIDTHS = [480, 960, 1920];
+
+/**
+ * Upload an image. Photos (JPEG/PNG/WebP) are auto-rotated, stripped of metadata (incl. GPS) and re-encoded as WebP
+ * in 480/960/1920px widths; the site uses the srcset. GIF and SVG are stored as they are.
+ */
 export async function saveMedia(ctx: Ctx, businessId: string, input: { filename: string; mime: string; data: Buffer | string }) {
   requirePerm(ctx, businessId, 'site.write');
   const ext = MEDIA_TYPES[input.mime];
   if (!ext) throw badRequest('Only JPEG, PNG, WebP, GIF or SVG images');
   const buf = typeof input.data === 'string' ? Buffer.from(input.data.replace(/^data:[^,]+,/, ''), 'base64') : input.data;
   if (!buf.length) throw badRequest('Empty file');
-  if (buf.length > MEDIA_MAX_BYTES) throw badRequest('Image must be under 5 MB');
-  if (ext === 'svg' && /<script|on\w+\s*=/i.test(buf.toString('utf8'))) throw badRequest('SVG cannot contain scripts');
-  const row = await one(ctx, `INSERT INTO media_assets (business_id, filename, mime, size, storage_key, created_at) VALUES ($1,$2,$3,$4,'',$5) RETURNING *`,
+  if (buf.length > MEDIA_MAX_BYTES) throw badRequest(`Image must be under ${MEDIA_MAX_BYTES / 1024 / 1024} MB`);
+  if (ext === 'svg' && /<script|on\w+\s*=|javascript:/i.test(buf.toString('utf8'))) throw badRequest('SVG cannot contain scripts');
+  const row = await one(ctx, `INSERT INTO media_assets (business_id, filename, mime, size, original_size, storage_key, created_at) VALUES ($1,$2,$3,$4,$4,'',$5) RETURNING *`,
     [businessId, input.filename.slice(0, 200), input.mime, buf.length, ctx.now]);
-  const key = `${businessId}/${row.id}.${ext}`;
-  await q(ctx, 'UPDATE media_assets SET storage_key = $2 WHERE id = $1', [row.id, key]);
-  const write = async () => { await mkdir(path.join(mediaDir(), businessId), { recursive: true }); await writeFile(path.join(mediaDir(), key), buf); };
-  if (ctx.dryRun) return { ...row, storage_key: key, url: `/media/${key}` };
-  await write();
-  return { ...row, storage_key: key, url: `/media/${key}` };
+  const files: { key: string; data: Buffer }[] = [];
+  let variants: { width: number; key: string; size: number }[] = [];
+  let mime = input.mime, width: number | null = null, height: number | null = null, key: string;
+  if (ext === 'gif' || ext === 'svg') {
+    key = `${businessId}/${row.id}.${ext}`;
+    files.push({ key, data: buf });
+  } else {
+    const { default: sharp } = await import('sharp');
+    let meta;
+    try { meta = await sharp(buf).rotate().metadata(); } catch { throw badRequest('This file is not a readable image'); }
+    if ((meta.width ?? 0) * (meta.height ?? 0) > 60_000_000) throw badRequest('Image is too large (over 60 megapixels)');
+    const srcW = meta.autoOrient?.width ?? meta.width ?? 0;
+    const widths = MEDIA_WIDTHS.filter((w, i) => i === 0 || w <= srcW * 1.2);
+    for (const w of widths) {
+      const out = await sharp(buf).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
+      const k = `${businessId}/${row.id}-${w}.webp`;
+      files.push({ key: k, data: out.data });
+      variants.push({ width: out.info.width, key: k, size: out.data.length });
+      width = out.info.width; height = out.info.height;
+    }
+    variants = variants.filter((v, i, a) => a.findIndex((x) => x.width === v.width) === i);
+    key = variants[variants.length - 1].key;
+    mime = 'image/webp';
+  }
+  const size = files.find((f) => f.key === key)!.data.length;
+  const saved = await one(ctx, 'UPDATE media_assets SET storage_key = $2, mime = $3, size = $4, width = $5, height = $6, variants = $7 WHERE id = $1 RETURNING *',
+    [row.id, key, mime, size, width, height, JSON.stringify(variants)]);
+  if (!ctx.dryRun) {
+    await mkdir(path.join(mediaDir(), businessId), { recursive: true });
+    for (const f of files) await writeFile(path.join(mediaDir(), f.key), f.data);
+  }
+  return withMediaUrls(saved);
 }
-
+function withMediaUrls(r: any) {
+  const variants = (r.variants ?? []).map((v: any) => ({ ...v, url: mediaUrl(v.key) }));
+  return { ...r, url: mediaUrl(r.storage_key), variants, srcset: variants.map((v: any) => `${v.url} ${v.width}w`).join(', ') || null };
+}
 export async function listMedia(ctx: Ctx, businessId: string) {
   requirePerm(ctx, businessId, 'site.read');
   const rows = await q(ctx, 'SELECT * FROM media_assets WHERE business_id = $1 ORDER BY created_at DESC', [businessId]);
-  return rows.map((r: any) => ({ ...r, url: `/media/${r.storage_key}` }));
+  return rows.map(withMediaUrls);
 }
