@@ -3,6 +3,8 @@
  * Creates the VectorScale agency, a premium demo salon with 60 days of history, a basic salon,
  * logins for every role, and API keys for an AI agent and the WhatsApp system.
  */
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import {
   migrate, withTx, SYSTEM, bootstrapPlatform, createAgency, createBusiness, addBusinessMember, createUser, q, setupDemoSalon, createCustomer, createOrder,
   createBooking, createLead, addReputationSnapshot, createSmartLink, publishSite, updateSiteDraft, submitClosing, createApiKey, actorForUser, closePools,
@@ -110,7 +112,8 @@ await withTx(SYSTEM, async (ctx) => {
   // customer app (Rose): photos, specialities, ratings, gallery, welcome copy, a holiday
   await setSiteTemplate(ctx, salon.id, 'salon-rose');
   await setSiteTemplate(ctx, out.basic.id, 'salon-rose');
-  const art = (n: string) => `/static/demo/${n}.svg`;
+  // demo images: a real photo (jpg, webp or png) dropped into apps/server/static/demo with the same name wins over the drawn placeholder
+  const art = (n: string) => { for (const ext of ['webp', 'jpg', 'png']) if (existsSync(path.resolve(process.cwd(), `apps/server/static/demo/${n}.${ext}`))) return `/static/demo/${n}.${ext}`; return `/static/demo/${n}.svg`; };
   const photos: Record<string, string> = { Haircut: 'haircut', 'Hair spa': 'spa', 'Hair colour': 'colour', Facial: 'facial', 'Beard trim': 'beard', 'Bridal makeup': 'bridal', 'Shampoo 250ml': 'shampoo' };
   for (const [name, f] of Object.entries(photos)) await q(ctx, 'UPDATE catalogue_items SET photo_url = $3 WHERE business_id = $1 AND name = $2', [salon.id, name, art(`svc-${f}`)]);
   await q(ctx, `UPDATE catalogue_items SET description = $3 WHERE business_id = $1 AND name = $2`, [salon.id, 'Hair spa', 'A deep-conditioning spa with a relaxing scalp massage. Leaves hair soft, shiny and easy to manage. Choose your hair length for the right price and time.']);
