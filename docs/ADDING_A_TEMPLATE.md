@@ -2,7 +2,7 @@
 
 A template is the **look** of a salon's customer app and website: layout, components and CSS. Colours are not part of the
 code: they are design tokens that the agency can change per salon. Adding template N must not mean editing any other
-template. Rose (`apps/server/src/templates/rose/`) is the reference implementation; copy it.
+template. Blush (`apps/server/src/templates/blush/`) is the reference implementation; copy it.
 
 ## 1. What is shared and what is yours
 
@@ -16,7 +16,7 @@ template. Rose (`apps/server/src/templates/rose/`) is the reference implementati
 
 Behaviour (OTP login, slot picker, confirm booking, cancel, consent switch, filters, desktop booking sheet) is already in
 `static/app.js`. Reuse the data attributes (`data-login`, `data-time-form`, `data-confirm-booking`, `data-cancel`,
-`data-book`, `data-services`, `data-detail`, ...) and the same form field names; look at the Rose markup.
+`data-book`, `data-services`, `data-detail`, ...) and the same form field names; look at the Blush markup.
 
 ## 2. Steps
 

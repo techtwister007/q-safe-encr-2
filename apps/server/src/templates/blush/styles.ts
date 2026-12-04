@@ -1,5 +1,5 @@
 /**
- * Rose: soft, warm, airy. Everything below uses design tokens only (CSS custom properties set per salon from the
+ * Blush: soft, warm, airy. Everything below uses design tokens only (CSS custom properties set per salon from the
  * palette, see shared/tokens.ts); there are no brand colours in this file.
  */
 export const css = String.raw`

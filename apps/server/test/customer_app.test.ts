@@ -40,7 +40,7 @@ beforeAll(async () => {
   ownerCookie = await login('owner@glamour.test', 'pass1234');
   agencyCookie = await login('am@vectorscale.test', 'pass1234');
   d = await sys((ctx) => core.setupDemoSalon(ctx, A()));
-  await sys((ctx) => core.setSiteTemplate(ctx, A(), 'salon-rose'));
+  await sys((ctx) => core.setSiteTemplate(ctx, A(), 'salon-blush'));
   await sys((ctx) => core.publishSite(ctx, A()));
 });
 afterAll(async () => { await core.closePools(); });
@@ -129,7 +129,7 @@ describe('customer app over HTTP', () => {
   });
 });
 
-describe('Rose pages', () => {
+describe('Blush pages', () => {
   const paths = ['/glamour', '/glamour/welcome', '/glamour/login', '/glamour/services', '/glamour/offers', '/glamour/gallery', '/glamour/reviews', '/glamour/faq', '/glamour/about', '/glamour/appointments', '/glamour/profile', '/glamour/offline'];
   let slug = '';
   beforeAll(async () => { slug = (await sys((ctx) => core.one(ctx, 'SELECT slug FROM businesses WHERE id = $1', [A()]))).slug; });
@@ -140,7 +140,7 @@ describe('Rose pages', () => {
       expect(r.text, p).not.toMatch(/\p{Extended_Pictographic}/u);
       expect(r.text.replace(/<script[^>]*>[\s\S]*?<\/script>/g, ''), p).not.toMatch(/\$\d/);
       expect(r.text, p).not.toMatch(/fonts\.googleapis|cdn\.jsdelivr|unpkg|cdnjs/);
-      expect(r.text, p).toContain('/static/t/rose.css');
+      expect(r.text, p).toContain('/static/t/blush.css');
     }
   });
   it('the home page keeps SEO: JSON-LD, canonical and prices in rupees', async () => {
@@ -212,10 +212,10 @@ describe('Rose pages', () => {
     await call('POST', `/api/v1/businesses/${A()}/site/publish`, { cookie: ownerCookie, body: {} });
   });
   it('static assets are self-hosted and cacheable; the Control Centre can list templates', async () => {
-    for (const f of ['/static/app.js', '/static/fonts/poppins-latin-400.woff2', '/static/t/rose.css', '/static/palette.js', '/static/vendor/lottie_light.min.js']) expect((await call('GET', f)).status, f).toBe(200);
+    for (const f of ['/static/app.js', '/static/fonts/poppins-latin-400.woff2', '/static/t/blush.css', '/static/palette.js', '/static/vendor/lottie_light.min.js']) expect((await call('GET', f)).status, f).toBe(200);
     expect((await call('GET', '/static/../package.json')).status).toBe(404);
     const t = await call('GET', '/api/v1/ui-templates', { cookie: agencyCookie });
-    expect(t.json[0]).toMatchObject({ key: 'rose', site_template: 'salon-rose' });
+    expect(t.json[0]).toMatchObject({ key: 'blush', site_template: 'salon-blush' });
     expect(t.json[0].default_palette.primary).toBe('#D9777B');
   });
   it('the registry has every required screen', () => {
@@ -226,16 +226,16 @@ describe('Rose pages', () => {
     await sys((ctx) => core.publishSite(ctx, w.b.id)).catch(() => null);
     const r = await call('GET', `/${b.slug}`);
     expect([200]).toContain(r.status);
-    expect(r.text).not.toContain('/static/t/rose.css');
+    expect(r.text).not.toContain('/static/t/blush.css');
   });
   it('bulk: apply a template with a palette to several salons, then roll back', async () => {
-    const pre = await call('POST', `/api/v1/agencies/${w.agency.id}/bulk/preview`, { cookie: agencyCookie, body: { filter: { business_ids: [w.b.id] }, change: { kind: 'site_template', template_key: 'salon-rose', palette: { primary: '#8E3B6B' }, publish: false } } });
+    const pre = await call('POST', `/api/v1/agencies/${w.agency.id}/bulk/preview`, { cookie: agencyCookie, body: { filter: { business_ids: [w.b.id] }, change: { kind: 'site_template', template_key: 'salon-blush', palette: { primary: '#8E3B6B' }, publish: false } } });
     expect(pre.status).toBe(200);
-    const ap = await call('POST', `/api/v1/agencies/${w.agency.id}/bulk/apply`, { cookie: agencyCookie, body: { filter: { business_ids: [w.b.id] }, change: { kind: 'site_template', template_key: 'salon-rose', palette: { primary: '#8E3B6B' }, publish: false } } });
+    const ap = await call('POST', `/api/v1/agencies/${w.agency.id}/bulk/apply`, { cookie: agencyCookie, body: { filter: { business_ids: [w.b.id] }, change: { kind: 'site_template', template_key: 'salon-blush', palette: { primary: '#8E3B6B' }, publish: false } } });
     expect(ap.json.applied).toBe(1);
-    expect((await call('GET', `/api/v1/businesses/${w.b.id}/site`, { cookie: agencyCookie })).json.template.key).toBe('salon-rose');
+    expect((await call('GET', `/api/v1/businesses/${w.b.id}/site`, { cookie: agencyCookie })).json.template.key).toBe('salon-blush');
     const rb = await call('POST', `/api/v1/agencies/${w.agency.id}/bulk/${ap.json.id}/rollback`, { cookie: agencyCookie, body: {} });
     expect(rb.json.restored).toBe(1);
-    expect((await call('GET', `/api/v1/businesses/${w.b.id}/site`, { cookie: agencyCookie })).json.template.key).not.toBe('salon-rose');
+    expect((await call('GET', `/api/v1/businesses/${w.b.id}/site`, { cookie: agencyCookie })).json.template.key).not.toBe('salon-blush');
   });
 });

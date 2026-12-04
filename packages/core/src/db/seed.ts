@@ -109,9 +109,9 @@ await withTx(SYSTEM, async (ctx) => {
   await addReputationSnapshot(ctx, salon.id, { date: addDays(today, -30), rating: 4.3, review_count: 104 });
   await addReputationSnapshot(ctx, salon.id, { date: today, rating: 4.5, review_count: 131 });
   await updateSiteDraft(ctx, salon.id, { content: { testimonials: [{ name: 'Neha', text: 'Best hair spa in Indore!', rating: 5 }, { name: 'Arjun', text: 'Quick, clean and friendly.', rating: 5 }], announcement: 'Bridal season bookings open' } });
-  // customer app (Rose): photos, specialities, ratings, gallery, welcome copy, a holiday
-  await setSiteTemplate(ctx, salon.id, 'salon-rose');
-  await setSiteTemplate(ctx, out.basic.id, 'salon-rose');
+  // customer app (Blush): photos, specialities, ratings, gallery, welcome copy, a holiday
+  await setSiteTemplate(ctx, salon.id, 'salon-blush');
+  await setSiteTemplate(ctx, out.basic.id, 'salon-blush');
   // demo images: a real photo (jpg, webp or png) dropped into apps/server/static/demo with the same name wins over the drawn placeholder
   const art = (n: string) => { for (const ext of ['webp', 'jpg', 'png']) if (existsSync(path.resolve(process.cwd(), `apps/server/static/demo/${n}.${ext}`))) return `/static/demo/${n}.${ext}`; return `/static/demo/${n}.svg`; };
   const photos: Record<string, string> = { Haircut: 'haircut', 'Hair spa': 'spa', 'Hair colour': 'colour', Facial: 'facial', 'Beard trim': 'beard', 'Bridal makeup': 'bridal', 'Shampoo 250ml': 'shampoo' };

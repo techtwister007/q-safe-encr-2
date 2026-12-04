@@ -52,7 +52,7 @@ describe('palette', () => {
     expect(soft['on-primary']).toBe('#ffffff'); // large text on the soft rose
     expect(palette.contrast(soft['primary-deep'], '#ffffff')).toBeGreaterThanOrEqual(4.5); // small text on the deeper shade
   });
-  it('default Rose palette passes AA', () => {
+  it('default Blush palette passes AA', () => {
     const r = palette.checkPalette({ primary: '#C0525A', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' });
     expect(r.ok).toBe(true);
     const t = palette.deriveTokens({ primary: '#C0525A', surface: '#FFFFFF', background: '#FDF2F2', text: '#2B2224', accent: '#C2185B' });
@@ -105,7 +105,7 @@ describe('Lottie validation', () => {
   });
   it('site splash must reference this salon\'s Lottie file', async () => {
     const lot = await asOwner((ctx) => saveMedia(ctx, A(), { filename: 'logo.json', mime: 'application/json', data: buf(lottie()) }));
-    await asOwner((ctx) => setSiteTemplate(ctx, A(), 'salon-rose'));
+    await asOwner((ctx) => setSiteTemplate(ctx, A(), 'salon-blush'));
     await asOwner((ctx) => updateSiteDraft(ctx, A(), { content: { splash: { lottie_media_id: lot.id } } }));
     const sd = await asOwner((ctx) => publishSite(ctx, A()).then(() => publicSiteData(ctx, A())));
     expect(sd.splash?.lottie_url).toBe(lot.url);

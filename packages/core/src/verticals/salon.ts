@@ -27,14 +27,14 @@ const baseSections = [
   { id: 'faq', type: 'faq', enabled: true, props: { title: 'FAQ' } },
 ];
 
-/** Default palette of the Rose template (also its registry entry on the server). Muted is tuned to pass AA contrast; text on the soft primary uses the derived deeper shade where it is small. */
-export const ROSE_COLORS = { primary: '#D9777B', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' };
+/** Default palette of the Blush template (also its registry entry on the server). Muted is tuned to pass AA contrast; text on the soft primary uses the derived deeper shade where it is small. */
+export const BLUSH_COLORS = { primary: '#D9777B', accent: '#C2185B', background: '#FDF2F2', surface: '#FFFFFF', text: '#2B2224', muted: '#766C6E' };
 
-export const roseSiteTemplate = {
-  key: 'salon-rose', name: 'Rose', vertical: 'salon',
+export const blushSiteTemplate = {
+  key: 'salon-blush', name: 'Blush', vertical: 'salon',
   config: {
-    ui_template: 'rose',
-    theme: { colors: ROSE_COLORS, font_heading: 'Poppins', font_body: 'Poppins', radius: '16px', button_style: 'solid', hero_style: 'centered' },
+    ui_template: 'blush',
+    theme: { colors: BLUSH_COLORS, font_heading: 'Poppins', font_body: 'Poppins', radius: '16px', button_style: 'solid', hero_style: 'centered' },
     sections: [
       { id: 'hero', type: 'hero', enabled: true, props: { title: '{{business.name}}', subtitle: '{{business.profile.about}}', cta: 'Book appointment' } },
       { id: 'services', type: 'services', enabled: true, props: { title: 'Our services' } },
@@ -64,7 +64,7 @@ export const salonSiteTemplates = [
       sections: [baseSections[0], baseSections[2], baseSections[1], baseSections[5], baseSections[4], baseSections[6], baseSections[3], baseSections[7], baseSections[8], baseSections[9]],
     },
   },
-  roseSiteTemplate,
+  blushSiteTemplate,
   {
     key: 'bridal-studio', name: 'Bridal Studio', vertical: 'salon',
     config: {

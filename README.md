@@ -97,7 +97,7 @@ The tests cover:
 
 ## Customer app (templates)
 
-Each salon's customers get an installable app and a website in one of the registered templates (today: **Rose**). The
+Each salon's customers get an installable app and a website in one of the registered templates (today: **Blush** and **Orchid**). The
 agency chooses the template and changes its colours per salon in the Control Centre ("Customer app" tab), uploads a
 Lottie loading animation, and publishes. Customers log in with a code sent on WhatsApp, pick a stylist and a live
 time slot, and pay at the salon. See `docs/UI_TEMPLATES_SPEC.md` and `docs/ADDING_A_TEMPLATE.md`.

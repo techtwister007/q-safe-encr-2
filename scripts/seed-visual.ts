@@ -20,7 +20,7 @@ if (!await exists('long-content-salon')) await withTx(SYSTEM, async (ctx) => {
   for (let i = 0; i < 72; i++) await upsertItem(ctx, b.id, { category_id: cats[i % 6].id, name: i < 5 ? names[i] : `Service number ${i + 1} ${['Cut', 'Colour', 'Facial', 'Spa', 'Wax', 'Nails'][i % 6]}`, description: i % 4 === 0 ? 'Long description. '.repeat(30) : undefined, price_paise: 50000 + i * 12345, duration_min: 30 + (i % 5) * 15 });
   for (const n of ['Aishwarya Venkataraghavan Subramanian', 'Dr. Priyadarshini Chattopadhyay', 'Ravi']) await upsertStaff(ctx, b.id, { name: n, level: 'senior' });
   await upsertOffer(ctx, b.id, { code: 'MONSOONGLOW2026', name: 'Monsoon glow: a very long offer name that needs to wrap nicely', kind: 'percent', value: 25 });
-  await setSiteTemplate(ctx, b.id, 'salon-rose');
+  await setSiteTemplate(ctx, b.id, 'salon-blush');
   await updateSiteDraft(ctx, b.id, { content: { testimonials: [{ name: 'A. Customer With A Long Name', text: 'Wonderful! '.repeat(40), rating: 5 }] } });
   await publishSite(ctx, b.id, 'Visual test');
 });
@@ -29,7 +29,7 @@ if (!await exists('bare-studio')) await withTx(SYSTEM, async (ctx) => {
   const b = await createBusiness(ctx, { agency_id: agency.id, name: 'Bare Studio', slug: 'bare-studio', plan: 'basic', profile: {} });
   const c = await upsertCategory(ctx, b.id, { name: 'Hair', sort: 1 });
   await upsertItem(ctx, b.id, { category_id: c.id, name: 'Haircut', price_paise: 30000, duration_min: 30 });
-  await setSiteTemplate(ctx, b.id, 'salon-rose');
+  await setSiteTemplate(ctx, b.id, 'salon-blush');
   await publishSite(ctx, b.id, 'Visual test');
 });
 await closePools();
