@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "hono/jsx",
+    "types": ["node"],
+    "baseUrl": ".",
+    "paths": { "@vs/core": ["packages/core/src/index.ts"] }
+  },
+  "include": ["packages/*/src", "packages/*/test", "apps/*/src", "apps/*/test"]
+}
