@@ -120,7 +120,7 @@ export async function submitFeedback(ctx: Ctx, token: string, input: { rating: n
   if (exists) throw conflict('Thanks, we already have your feedback for this visit');
   const fb = await one(ctx, 'INSERT INTO feedback (business_id, order_id, customer_id, rating, comment, created_at) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *', [t.b, t.o, t.c, input.rating, input.comment ?? null, ctx.now]);
   await emit(ctx, t.b, 'feedback.received', fb.id, { rating: input.rating, order_id: t.o });
-  if (input.rating <= 3) {
+  if (input.rating < Number((await flags(ctx, t.b))['reviews.google_min_rating'] ?? 4)) {
     const staff = await one(ctx, `SELECT staff_id FROM order_lines WHERE order_id = $1 AND staff_id IS NOT NULL ORDER BY sort LIMIT 1`, [t.o]);
     await openComplaint(ctx, t.b, { customer_id: t.c, order_id: t.o, feedback_id: fb.id, staff_id: staff?.staff_id ?? null, description: input.comment || `Rated ${input.rating}/5`, category: 'service' }, true);
   }

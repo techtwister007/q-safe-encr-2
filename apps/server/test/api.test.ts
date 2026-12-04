@@ -201,6 +201,22 @@ describe('public pages', () => {
     expect(sent.text).toContain('Rate us on Google');
     expect((await call('GET', fb)).text).toContain('we have your feedback');
   });
+  it('soft review routing: unhappy customers reach the owner first, Google stays available; strict hides it', async () => {
+    const item = (await sys((ctx) => core.q(ctx, `SELECT id, price_paise FROM catalogue_items WHERE business_id = $1 AND active AND price_type = 'fixed' AND NOT EXISTS (SELECT 1 FROM item_variants v WHERE v.item_id = catalogue_items.id) ORDER BY price_paise DESC LIMIT 1`, [A()])))[0];
+    const cust = await sys((ctx) => core.createCustomer(ctx, A(), { name: 'Routing Test', phone: '9811100001' }));
+    const orders = [];
+    for (let k = 0; k < 2; k++) orders.push(await sys((ctx) => core.createOrder(ctx, A(), { customer_id: cust.id, lines: [{ item_id: item.id }], payments: [{ mode: 'cash', amount_paise: item.price_paise }] })));
+    const link = async (o: any) => new URL((await sys((ctx) => core.customerLinks(ctx, A(), o.customer_id, { order_id: o.id }))).feedback_url).pathname;
+    const soft = await call('POST', await link(orders[0]), { form: { rating: '2', comment: 'Waited long' } });
+    expect(soft.text).toContain('owner will look into it');
+    expect(soft.text).not.toContain('Rate us on Google');
+    expect(soft.text).toContain('also review us on');
+    await sys((ctx) => core.setFlag(ctx, { type: 'business', key: A() }, 'reviews.routing', 'strict'));
+    const strict = await call('POST', await link(orders[1]), { form: { rating: '2' } });
+    expect(strict.text).toContain('owner will look into it');
+    expect(strict.text).not.toContain('g.page');
+    await sys((ctx) => core.setFlag(ctx, { type: 'business', key: A() }, 'reviews.routing', 'soft'));
+  });
   it('custom domain serves the site at root and old link 301s', async () => {
     const dom = await call('POST', `/api/v1/businesses/${A()}/domains`, { cookie: ownerCookie, body: { host: 'www.glamour.example' } });
     await sys((ctx) => core.verifyDomain(ctx, A(), dom.json.id, async () => [[dom.json.verification_token]]));

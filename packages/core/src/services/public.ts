@@ -2,6 +2,7 @@ import { one, q, type Ctx } from '../context.ts';
 import { notFound } from '../errors.ts';
 import { verifyToken } from '../util.ts';
 import { customerBalances } from './ledger.ts';
+import { flags } from './flags.ts';
 
 /** Signed customer links carry {b: business, c?: customer, o?: order, r?: report period}. Tokens are checked against the business of the URL. */
 export function readToken<T extends { b: string }>(token: string, businessId?: string): T {
@@ -54,5 +55,10 @@ export async function feedbackContext(ctx: Ctx, businessId: string, token: strin
   const t = readToken<{ b: string; o: string; c: string | null }>(token, businessId);
   const done = await one(ctx, 'SELECT rating FROM feedback WHERE order_id = $1', [t.o]);
   const b = await one(ctx, 'SELECT name, profile FROM businesses WHERE id = $1', [businessId]);
-  return { business: b.name, review_url: b.profile?.google_review_url ?? null, already_submitted: !!done };
+  const f = await flags(ctx, businessId);
+  return {
+    business: b.name, review_url: b.profile?.google_review_url ?? null, already_submitted: !!done,
+    routing: (f['reviews.routing'] === 'strict' ? 'strict' : 'soft') as 'soft' | 'strict',
+    google_min_rating: Number(f['reviews.google_min_rating'] ?? 4),
+  };
 }

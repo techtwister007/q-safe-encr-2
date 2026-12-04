@@ -322,7 +322,11 @@ export function publicPages() {
       return c.html(page({ title: b.name, theme: t.theme, body: `<main><p class="notice err">${esc(e.message)}</p></main>` }), 400);
     }
     const ctxInfo = await core.withTx(core.publicActor(b.id), (ctx) => core.feedbackContext(ctx, b.id, token));
-    const ask = rating >= 4 && ctxInfo.review_url ? `<p>Would you share this on Google? It really helps us.</p><a class="btn" href="${esc(ctxInfo.review_url)}">Rate us on Google</a>` : '<p>Sorry it was not perfect. The owner will look into it personally.</p>';
+    const happy = rating >= ctxInfo.google_min_rating;
+    // soft routing: unhappy customers reach the owner first, but are never kept from Google (Google forbids review gating)
+    const ask = happy && ctxInfo.review_url
+      ? `<p>Would you share this on Google? It really helps us.</p><a class="btn" href="${esc(ctxInfo.review_url)}">Rate us on Google</a>`
+      : `<p>Sorry it was not perfect. The owner will look into it personally and get back to you.</p>${!happy && ctxInfo.routing === 'soft' && ctxInfo.review_url ? `<p class="muted" style="font-size:.85rem;margin-top:2rem">You can also review us on <a href="${esc(ctxInfo.review_url)}">Google</a>.</p>` : ''}`;
     return c.html(page({ title: b.name, theme: t.theme, footerCredit: t.footerCredit, body: `<main><h1>Thank you!</h1>${ask}</main>` }));
   });
 

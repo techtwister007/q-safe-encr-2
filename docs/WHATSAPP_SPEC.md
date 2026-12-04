@@ -2,13 +2,13 @@
 
 Status: **revision 3**. Revision 2 applied the owner's decisions and added the customer lifecycle and gap review (§17–§21). Revision 3 adds:
 
-- the ChatSync adapter, mapped against ChatSync's real API docs (§22);
+- the ChatSync adapter, mapped against ChatSync's real API docs (§22; ChatSync has since confirmed a webhook);
 - minimum order value on every discount (§23);
 - review routing (§24);
 - the stylist switch (§25);
 - salon types (§26);
 - further gaps (§27);
-- the salon onboarding checklist (§28).
+- the salon onboarding checklist (§28, full list in `docs/SALON_ONBOARDING.md`).
 
 When it's agreed, a dedicated session builds it.
 
@@ -659,7 +659,7 @@ Core decides **when** each journey is due. The engine decides **how**: free-form
 ## 16. Owner decisions (revision 2)
 | # | Topic | Decision |
 |---|---|---|
-| 1 | ChatSync access | Docs reviewed (§22). **API key pending:** the owner shares it once they have a laptop. The build starts with the fake provider and plugs ChatSync in when access arrives. |
+| 1 | ChatSync access | Docs reviewed (§22). **ChatSync confirmed they have a webhook**; the owner will supply its details with the API key. The build starts with the fake provider and plugs ChatSync in when access arrives. |
 | 2 | Mode A number | **Pending:** the number isn't taken yet. Everything is built and tested with the fake provider meanwhile. |
 | 3 | Chatbot AI | **Grok (xAI API)** via the `LLMProvider` adapter (§6.8) |
 | 4 | Referral reward | **₹200 to both**, changeable platform-wide and per salon |
@@ -669,7 +669,7 @@ Core decides **when** each journey is due. The engine decides **how**: free-form
 | 8 | Chat retention | 18 months text, 6 months media (§11) |
 | 9 | Who operates the platform | **The owner's Claude Code** does the work an operations employee would do, through the API and MCP (§20) |
 | 10 | Minimum order value | **Every discount needs a minimum bill.** The default is ₹500, and no offer takes more than 50% of a bill. Both can be changed per salon. Built in core (§23). |
-| 11 | Review routing | 4–5★ → Google; 1–3★ → private complaint, alerting **the salon owner and the VectorScale team** (§24). The VectorScale alert is built in core. |
+| 11 | Review routing | **Soft** (§24): 4–5★ → Google; 1–3★ → private complaint first, alerting **the salon owner and the VectorScale team**, with Google still available. Built in core. |
 | 12 | Stylist links and leaderboard | **Switchable per salon**: `off`, `balanced` (no stylist promotion; "any stylist" spreads bookings evenly) or `promote` (§25) |
 | 13 | Salon types | The bot adapts to the salon's type or types: menu, wording, questions, journeys and safety rules (§26) |
 
@@ -1034,7 +1034,7 @@ Source: https://developer.chatsyncs.com (Developer API and MCP docs), reviewed f
 | List messages, WhatsApp Flows, product/carousel messages | **Not offered by the API** | See gap G3 |
 | Images, PDFs (bills, reports, "your look" photos) | `POST /whatsapp/send/file`, `POST /whatsapp/upload/media` | A document needs `media_name`. Upload once and reuse the `media_id` for campaigns. |
 | Create templates in bulk and track approval | `POST /whatsapp/template/create`, `GET /whatsapp/template/status`, `GET /whatsapp/get/template/list` | **No edit or delete**: a change means a new template name (`vs_booking_confirm_v2`). Status is fetched live from WhatsApp and includes the quality rating and the rejection reason. |
-| Incoming messages | **No webhook documented.** Possible routes: `GET /whatsapp/subscriber/list?orderBy=1` (most recent first) plus `GET /whatsapp/get/conversation` | See gap G1 |
+| Incoming messages | **ChatSync webhook** (confirmed by ChatSync; details pending). Fallback: `GET /whatsapp/subscriber/list?orderBy=1` plus `GET /whatsapp/get/conversation` | See gap G1 |
 | Delivery and read receipts | `GET /whatsapp/get/message-status?wa_message_id=` (polling) | See gap G2 |
 | Stop ChatSync's own bot and AI from replying | `POST /whatsapp/subscriber/chat/automation-status` (`bot_status`, `ai_agent_status` per contact) | See gap G5 |
 | Contacts, labels, notes, custom fields | Subscriber create/get/update/delete, labels, custom fields, notes | Our database stays the source of truth. Mirror labels only if the owner also uses ChatSync's inbox. |
@@ -1045,18 +1045,11 @@ Source: https://developer.chatsyncs.com (Developer API and MCP docs), reviewed f
 | ChatSync's own team logins | Team member list, roles, direct login URL | Not needed: salons use our inbox |
 
 ### 22.3 Gaps and how the engine handles them
-- **G1. Inbound messages (the critical gap).** The API docs describe no webhook for incoming messages, statuses or coexistence echoes. *Get Conversation* returns, for each message the contact sent, "the whole WhatsApp webhook" as a JSON string, so ChatSync receives the webhooks but doesn't document forwarding them.
-  - **Ask ChatSync first** (§22.4) for a webhook forward, or confirm that their "Outbound Actions" (bot flows that call an external URL) can forward **every** incoming message.
-  - **Fallback, built into the adapter regardless:** a poller per number.
-    - It calls *Subscriber List* with `orderBy=1` every **5 seconds** during business hours and every **60 seconds** otherwise.
-    - For each contact whose latest activity changed, it reads page 1 of *Get Conversation*.
-    - It de-duplicates by `wamid` and turns rows into our events. `sender=user` is an inbound message; `bot` covers API, team or flow sends; `system` is a note.
-    - It runs as a locked job (one instance at a time) and stores a cursor per number.
-  - **Cost:** API calls only, no WhatsApp charges. **Latency:** a few seconds. The bot shows "typing…"-style quick acknowledgements where it can.
-  - **Confirm with a live number:**
-    - how messages the owner sends from the phone app (coexistence echoes) appear: sender value, and whether they appear at all;
-    - whether *Subscriber List* rows carry a last-message time.
-- **G2. Delivery and read status.** No status webhook, so poll *Get Delivery Message Status* with backoff:
+- **G1. Inbound messages.** The public API docs don't describe it, but **ChatSync has confirmed a webhook exists**. The owner will supply the details: URL setup, payload format, signature, and which events (messages, statuses, echoes, template and number changes).
+  - **Primary:** the `webhook` inbound source. It verifies the signature, de-duplicates by `wamid`, answers 200 quickly and processes from a queue.
+  - **Fallback**, kept small: a poller for recovery after outages. It calls *Subscriber List* with `orderBy=1` and then page 1 of *Get Conversation* for contacts whose activity changed. It runs every few minutes, not every few seconds, and catches anything the webhook missed.
+  - **Confirm from the webhook details:** whether coexistence echoes (messages the owner sends from the phone app) and delivery statuses are included. If statuses are included, G2's polling is only the fallback.
+- **G2. Delivery and read status.** If the webhook doesn't carry statuses, poll *Get Delivery Message Status* with backoff:
   - transactional messages at 1 min, 10 min, 1 h and 24 h;
   - campaign messages once at 24 h (needed for the "stop paying for people who never read" rule).
 
@@ -1084,12 +1077,12 @@ Source: https://developer.chatsyncs.com (Developer API and MCP docs), reviewed f
   - It calls *Catalog Sync* after menu changes.
   - Catalogue orders are polled and become booking requests or orders.
 - **G8. Rate limits aren't documented.** The adapter keeps a per-number send budget (default 10 messages/second, lower for coexistence numbers), backs off on errors, and spreads campaigns over time. **Ask ChatSync.**
-- **G9. ChatSync MCP.** ChatSync has its own MCP server (`mcp.chatsyncs.com`).
+- **G9. ChatSync MCP.** ChatSync has its own MCP server (`https://mcp.chatsyncs.com/mcp`, confirmed by the owner); connect it to Claude Code alongside VectorScale's MCP.
   - Claude Code may use it **read-only** for diagnosis: template status, plan usage, conversation lookups.
   - **All writes go through our API**, so that consent, caps, audit and approvals always apply.
 
 ### 22.4 Questions to send to ChatSync
-1. Can incoming messages, status updates (sent/delivered/read/failed), template status changes and number quality changes be forwarded to **our webhook URL**? In what format, and with what signature?
+1. **Webhook (exists; owner is getting the details):** what is the payload format and signature? Does it carry incoming messages, statuses (sent/delivered/read/failed), coexistence echoes, template status changes and number quality changes? Does it retry on failure?
 2. With coexistence, how do messages the owner sends from the WhatsApp Business app appear in the API (echoes)?
 3. Can coexistence numbers be connected by API, or only by embedded sign-up in the dashboard? Can VectorScale onboard numbers as a partner (one account, many client numbers, per-client billing)?
 4. API rate limits per key and per number.
@@ -1171,13 +1164,14 @@ Rule: **nobody walks out with a free service because of a code or credit.**
 - the delay after the bill (exists: `reviews.post_visit_delay_minutes`);
 - who gets alerts.
 
-> **Policy warning for the owner (decision needed).** Google's review policy forbids "selectively soliciting positive reviews" (so-called *review gating*). Showing the Google link **only** to happy customers breaks that rule. The risk is that Google removes reviews or flags the listing.
->
-> The engine therefore has a setting `reviews.routing`:
-> - **`soft` (recommended default):** unhappy customers are routed to the private complaint first, as asked, and the owner and VectorScale are alerted. After that, a small "You can also review us on Google" line is still shown. Happy customers get the prominent Google request. This keeps almost all the benefit and stays within policy.
-> - **`strict`:** the Google link is shown only to 4–5★. This is exactly what was asked, at the owner's own risk.
->
-> Please choose. Until then, the build uses `soft`.
+**Decided: `soft`, and built in core.** Google's review policy forbids "selectively soliciting positive reviews" (*review gating*), so the setting `reviews.routing` has two values:
+- **`soft` (the default):**
+  - happy customers (rating ≥ `reviews.google_min_rating`, default 4) get the prominent Google request;
+  - unhappy customers are routed to the private complaint first, and the owner and VectorScale are alerted;
+  - after that, unhappy customers still see a small "You can also review us on Google" line.
+- **`strict`:** the Google link is shown only to happy ratings. Available per salon, at the salon's own risk.
+
+The rating page (`/f/:token`) and the complaint threshold already follow these settings. The WhatsApp engine uses the same settings for its buttons.
 
 ---
 
@@ -1279,72 +1273,17 @@ Packs are data (JSON), so new types need no code. A salon with several types get
 
 ## 28. Onboarding a salon: what to collect
 
-Collect this once, through a **salon intake form** (a mobile-friendly link the owner fills in, which saves straight into core). Then a VectorScale person, or Claude Code, checks it with `onboarding` / `agency_health` and finishes the setup. ★ = needed for go-live; the rest can follow.
+The full list is in **[`docs/SALON_ONBOARDING.md`](SALON_ONBOARDING.md)**. It covers what to ask for in each section (A–I), the format, why it's needed, the items required for go-live, and a go-live test checklist. In short:
 
-**A. Business**
-- ★ Brand name (as customers know it) and legal name; ★ salon type(s) and audience (§26); home service yes/no
-- ★ Address, Google Maps link, city; branches if more than one
-- ★ Salon phone, ★ owner name and **owner WhatsApp number** (alerts, approvals, owner assistant), email
-- ★ Opening hours per day, weekly off, last appointment time, holidays
-- GSTIN (if registered) and whether menu prices include GST; PAN or business document for VectorScale's invoices
-
-**B. Services and prices**
-- ★ Full menu: categories, services, prices (with variants: hair length, gender, design), **durations**
-- Add-ons; packages, memberships and prepaid cards they sell (price, validity, what's included)
-- Revisit interval per service (or accept the type-pack defaults)
-- Patch-test, prep and aftercare notes per service
-- Retail products with prices and GST rates
-
-**C. Team**
-- ★ Each stylist: name, services they do, working days and shifts; gender (for preference requests)
-- Photo (optional); commission % (if commission is used)
-- ★ Logins: names and mobile numbers of the manager and receptionists
-- ★ **Stylist mode:** off, balanced or promote (§25)
-
-**D. Offers and policies**
-- Current offers, **each with its minimum bill** (§23); the salon-wide minimum (default ₹500) and maximum offer share (default 50%)
-- Loyalty: points (earn %) or stamps (every N visits → reward); referral reward (default ₹200; minimum bill for using it)
-- Cancellation, late-arrival and no-show policy; advance/deposit rules (bridal, large bookings); refund policy
-- Maximum discount reception may give without approval (default 20% / ₹1,000)
-- ★ Payment modes; **UPI ID** and QR
-
-**E. Customers**
-- Existing customer list (Excel or CSV): name, phone, birthday/anniversary, last visit, notes
-- Open prepaid balances, unused package sessions and memberships to carry over
-- How past customers agreed to receive WhatsApp messages (consent), or agreement to send a consent request first
-
-**F. WhatsApp**
-- ★ **Mode A** (VectorScale's shared number) or **Mode B** (the salon's own number).
-- For Mode B:
-  - ★ the number is on the **WhatsApp Business app** (not personal WhatsApp), and the phone is available for the coexistence QR scan;
-  - ★ Meta Business account access, or permission for VectorScale to create one;
-  - business verification document: GST certificate, Udyam, or shop and establishment licence (plus a utility bill if asked);
-  - WhatsApp profile: display name (must match the brand), logo, description, address, website, category, email;
-  - does the owner use this number for personal chats? If yes, mark private contacts (§27).
-- ★ Who replies to chats (staff for the inbox) and when; hand-over alert numbers.
-- ★ **AI receptionist** on or off, and **booking mode** (`auto` / `propose` / `off`).
-- ★ Languages (English, Hindi, Hinglish, regional) and tone (warm, premium, youthful).
-- FAQs: parking, AC, women-only staff, card payment, kids, product brands used, home service area.
-- Monthly WhatsApp marketing budget (Mode B), or plan allowance (Mode A).
-- Which journeys and campaigns to switch off, if any (all layered features can be switched off, §2).
-
-**G. Reviews, brand and website**
-- ★ **Google Business Profile** link and review link; current rating
-- ★ Review routing choice: soft (recommended) or strict (§24)
-- Instagram and Facebook handles
-- Logo (SVG or high-resolution PNG), brand colours, an optional Lottie animated logo for the app's loading screen
-- Photos: salon interior, team, their work (with clients' consent)
-- Custom website domain (optional) and someone who can add DNS records
-- Festivals and seasons that matter to them; their typical customer
-
-**H. Agreements**
-- ★ VectorScale plan and contract
-- ★ Data processing terms (DPDP); the consent wording shown to customers
-- Who approves campaigns, refunds and price changes (approval policy, §20.3)
-
-**I. Physical setup**
-- NFC/QR placements (counter, mirror stations, reception, cards for customers)
-- Counter device (phone or tablet) and internet
+- **Business:** brand name, salon type(s), address, owner's WhatsApp, hours, GST.
+- **Menu:** services with prices, variants and durations; packages; aftercare.
+- **Team:** stylists, logins, stylist mode.
+- **Offers and policies:** offers with minimum bills, loyalty, referral, policies, UPI.
+- **Customers:** existing list, balances, consent.
+- **WhatsApp:** mode; for Mode B, the Business-app number, Meta access and verification document; AI and booking mode; languages; FAQs.
+- **Brand:** Google review link, review routing, Instagram, logo, colours, photos, domain.
+- **Agreements:** contract, DPDP, consent wording, approvals.
+- **Physical setup:** NFC/QR placements, counter device.
 
 **Build addition:** the salon intake form and an onboarding progress view.
 - Core already has an onboarding checklist per business; extend it with the WhatsApp items above.
