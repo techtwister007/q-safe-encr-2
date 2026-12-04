@@ -73,3 +73,27 @@ route({ method: 'GET', path: `${P}/bookings/:id/ics`, tag: 'customer-app', summa
 route({ method: 'GET', path: '/ui-templates', tag: 'site', summary: 'Customer-app templates with default colours, presets and preview images', mcp: 'list_ui_templates', handler: async () => listUiTemplates() });
 route({ method: 'GET', path: '/businesses/:bid/site/palette', tag: 'site', summary: 'Contrast check of the draft colours (WCAG AA), an auto-fixed palette and the derived tokens', mcp: 'check_site_palette', handler: ({ ctx, bid }) => core.sitePalette(ctx, bid) });
 route({ method: 'POST', path: '/businesses/:bid/site/palette/check', tag: 'site', summary: 'Check a set of colours for readability and get an auto-fixed version (nothing saved)', body: z.object({ colors: z.record(z.string(), z.string()) }), handler: ({ ctx, bid, body }) => core.checkColors(ctx, bid, body.colors) });
+
+// ───────── Login with WhatsApp (free: the customer sends "LOGIN 1234", gets a one-tap link back) ─────────
+route({ method: 'POST', path: `${P}/auth/whatsapp/start`, tag: 'customer-app', summary: 'Start "Login with WhatsApp": returns a wa.me link with LOGIN code and a poll token', public: true, customer: 'optional', noTx: true,
+  handler: async ({ actor, bid, ip }) => {
+    if (!await core.rateLimit(`walogin:${bid}:${ip}`, 20, 10 * 60000)) throw tooMany();
+    return core.withTx(actor, (ctx) => core.wa.startWhatsAppLogin(ctx, bid));
+  } });
+route({ method: 'GET', path: `${P}/auth/whatsapp/poll`, tag: 'customer-app', summary: 'Poll a WhatsApp login; logs this browser in (cookie) once the customer has sent the code', public: true, customer: 'optional', noTx: true, raw: true,
+  query: z.object({ token: z.string().min(10).max(100) }),
+  handler: async ({ actor, bid, query }) => {
+    const r: any = await core.withTx(actor, (ctx) => core.wa.pollWhatsAppLogin(ctx, bid, query.token));
+    if (r.status !== 'verified') return json({ status: r.status });
+    return json({ status: 'verified' }, { 'set-cookie': customerCookie(bid, r.token, r.max_age_s) });
+  } });
+route({ method: 'GET', path: `${P}/auth/whatsapp/link/:token`, tag: 'customer-app', summary: 'One-tap login link sent on WhatsApp: sets the cookie and opens the app', public: true, customer: 'optional', noTx: true, raw: true,
+  handler: async ({ actor, bid, params }) => {
+    const site = await core.withTx(actor, (ctx) => core.siteBase(ctx, bid));
+    try {
+      const r = await core.withTx(actor, (ctx) => core.wa.redeemWhatsAppLink(ctx, bid, params.token));
+      return new Response(null, { status: 302, headers: { location: `${site}/`, 'set-cookie': customerCookie(bid, r.token, r.max_age_s) } });
+    } catch {
+      return new Response(null, { status: 302, headers: { location: `${site}/login?expired=1` } });
+    }
+  } });

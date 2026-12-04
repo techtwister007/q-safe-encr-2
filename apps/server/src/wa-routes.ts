@@ -118,3 +118,30 @@ route({ method: 'POST', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', su
 route({ method: 'DELETE', path: `${B}/wa/saved-replies/:id`, tag: 'whatsapp-inbox', summary: 'Delete a saved reply', handler: ({ ctx, bid, params }) => wa.deleteSavedReply(ctx, bid, params.id) });
 route({ method: 'GET', path: `${B}/wa/inbox-stats`, tag: 'whatsapp-inbox', summary: 'Response times: median first response, average response, chats awaiting a reply', mcp: 'wa_inbox_stats',
   query: z.object({ days: z.coerce.number().int().max(365).optional() }), handler: ({ ctx, bid, query }) => wa.inboxStats(ctx, bid, query.days) });
+
+// ───────── Chatbot flows, FAQ, salon type packs (spec §6, §26) ─────────
+route({ method: 'GET', path: `${B}/wa/flow`, tag: 'whatsapp-bot', summary: 'Chatbot flow: published version, draft, history, built-in actions and the salon type pack', mcp: 'wa_get_flow', handler: ({ ctx, bid }) => wa.flowOverview(ctx, bid) });
+route({ method: 'PUT', path: `${B}/wa/flow/draft`, tag: 'whatsapp-bot', summary: 'Save the flow draft (validated: max 3 buttons, 20-char titles, links between nodes)', mcp: 'wa_update_flow_draft',
+  body: z.object({ definition: z.record(z.string(), z.any()), note: z.string().max(200).optional() }), handler: ({ ctx, bid, body }) => wa.saveFlowDraft(ctx, bid, body.definition as any, body.note) });
+route({ method: 'POST', path: `${B}/wa/flow/validate`, tag: 'whatsapp-bot', summary: 'Check a flow definition without saving', mcp: 'wa_validate_flow',
+  body: z.object({ definition: z.record(z.string(), z.any()) }), handler: async ({ body }) => ({ problems: wa.validateFlow({ ...wa.DEFAULT_FLOW, ...(body.definition as any) }) }) });
+route({ method: 'POST', path: `${B}/wa/flow/publish`, tag: 'whatsapp-bot', summary: 'Publish the draft to live customers (AI agents: needs human approval)', mcp: 'wa_publish_flow', handler: ({ ctx, bid }) => wa.publishFlow(ctx, bid) });
+route({ method: 'POST', path: `${B}/wa/flow/rollback`, tag: 'whatsapp-bot', summary: 'Publish an earlier flow version again', mcp: 'wa_rollback_flow',
+  body: z.object({ version: z.number().int().positive() }), handler: ({ ctx, bid, body }) => wa.rollbackFlow(ctx, bid, body.version) });
+route({ method: 'POST', path: `${B}/wa/simulate/use-draft`, tag: 'whatsapp-bot', summary: 'Simulator: run this phone against the draft flow (preview before publishing)',
+  body: z.object({ phone: z.string(), on: z.boolean() }), handler: ({ ctx, bid, body }) => wa.useDraftForPhone(ctx, bid, core.normalizePhone(body.phone) ?? body.phone, body.on) });
+route({ method: 'GET', path: `${B}/wa/faq`, tag: 'whatsapp-bot', summary: 'FAQ answers the bot gives', mcp: 'wa_list_faq', handler: ({ ctx, bid }) => wa.listFaq(ctx, bid) });
+route({ method: 'POST', path: `${B}/wa/faq`, tag: 'whatsapp-bot', summary: 'Create or update an FAQ entry (keywords trigger the answer)', mcp: 'wa_save_faq',
+  body: z.object({ id: zId.optional(), question: z.string().min(2), keywords: z.array(z.string().min(2)).min(1), answer: z.string().min(2).max(1000), active: z.boolean().optional() }), handler: ({ ctx, bid, body }) => wa.saveFaq(ctx, bid, body) });
+route({ method: 'DELETE', path: `${B}/wa/faq/:id`, tag: 'whatsapp-bot', summary: 'Delete an FAQ entry', handler: ({ ctx, bid, params }) => wa.deleteFaq(ctx, bid, params.id) });
+route({ method: 'GET', path: '/wa/type-packs', tag: 'whatsapp-bot', summary: 'Salon type packs (menu, questions, FAQs, safety rules) used by the bot and the AI. Set profile.salon_types with update_business', mcp: 'wa_list_type_packs', handler: async () => wa.TYPE_PACKS });
+
+// ───────── AI receptionist (spec §6.8) ─────────
+route({ method: 'GET', path: `${B}/wa/ai/proposals`, tag: 'whatsapp-ai', summary: 'Bookings the AI proposed (propose mode), waiting for one-tap confirmation', mcp: 'wa_list_proposals', handler: ({ ctx, bid }) => wa.listProposals(ctx, bid) });
+route({ method: 'POST', path: `${B}/wa/ai/proposals/:id`, tag: 'whatsapp-ai', summary: 'Confirm or decline an AI-proposed booking (the customer is told)', mcp: 'wa_decide_proposal',
+  body: z.object({ decision: z.enum(['confirm', 'decline']), note: z.string().max(200).optional() }), handler: ({ ctx, bid, params, body }) => wa.decideProposal(ctx, bid, params.id, body.decision, body.note) });
+route({ method: 'GET', path: `${B}/wa/ai/reviews`, tag: 'whatsapp-ai', summary: 'Quality loop: AI conversations handed over or rated badly, to review and fix (FAQ or flow change)', mcp: 'wa_list_ai_reviews', handler: ({ ctx, bid }) => wa.listAiReviews(ctx, bid) });
+route({ method: 'POST', path: `${B}/wa/ai/reviews/:id`, tag: 'whatsapp-ai', summary: 'Close a review item (fixed / dismissed)', mcp: 'wa_close_ai_review',
+  body: z.object({ status: z.enum(['fixed', 'dismissed']), note: z.string().max(500).optional() }), handler: ({ ctx, bid, params, body }) => wa.closeAiReview(ctx, bid, params.id, body.status, body.note) });
+route({ method: 'GET', path: `${B}/wa/ai/usage`, tag: 'whatsapp-ai', summary: 'AI spend this month vs the cap', mcp: 'wa_ai_usage',
+  handler: async ({ ctx, bid }) => { core.requirePerm(ctx, bid, 'dashboard.read'); return { ...(await wa.aiBudgetLeft(ctx, bid)), months: await core.q(ctx, 'SELECT * FROM wa.ai_usage WHERE business_id = $1 ORDER BY month DESC LIMIT 12', [bid]) }; } });

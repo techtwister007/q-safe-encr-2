@@ -9,6 +9,8 @@ import { pumpOutbox } from './outbox.ts';
 import { fakeWa, type InboundEvent } from './providers/index.ts';
 import { pollStatuses, processQueue } from './send.ts';
 import { alertUnanswered } from './inbox.ts';
+import { nudgeAbandoned } from './bot.ts';
+import { expireProposals } from './ai.ts';
 import { approveAllOnFake, syncLibrary, syncTemplateStatuses } from './templates.ts';
 
 type Job = (now: Date) => Promise<unknown>;
@@ -46,6 +48,8 @@ registerEngineJob('template_status', 10 * 60_000, (now) => syncTemplateStatuses(
 registerEngineJob('status_poll', 60_000, (now) => pollStatuses({ now }));
 registerEngineJob('inbound_poll', 5 * 60_000, (now) => pollInbound({ now }));
 registerEngineJob('unanswered_alerts', 60_000, (now) => withTx(SYSTEM, (ctx) => alertUnanswered(ctx), { now }));
+registerEngineJob('abandoned_bookings', 5 * 60_000, (now) => withTx(SYSTEM, (ctx) => nudgeAbandoned(ctx), { now }));
+registerEngineJob('ai_proposals', 60_000, (now) => withTx(SYSTEM, (ctx) => expireProposals(ctx), { now }));
 registerEngineJob('stop_scope', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => expireStopScopes(ctx), { now }));
 
 let timer: NodeJS.Timeout | null = null;

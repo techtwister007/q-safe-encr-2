@@ -115,7 +115,7 @@ export async function sendOne(ctx: Ctx, id: string): Promise<string> {
   const conv = await one<Conversation>(ctx, 'SELECT * FROM wa.conversations WHERE id = $1', [m.conversation_id]);
   if (!conv) return finalFail(ctx, m, 'invalid_request', 'conversation missing');
   if (conv.not_on_whatsapp) return finalFail(ctx, m, 'not_on_whatsapp', 'This number is not on WhatsApp');
-  if (conv.blocked) return finalFail(ctx, m, 'blocked', 'Conversation is blocked');
+  if (conv.blocked && m.type !== 'block_notice') return finalFail(ctx, m, 'blocked', 'Conversation is blocked');
   // which number: the conversation's, unless the salon switched mode
   let number: NumberRow | null = conv.number_id ? await one<NumberRow>(ctx, `SELECT * FROM wa.numbers WHERE id = $1 AND status = 'connected'`, [conv.number_id]) : null;
   const current = await numberForBusiness(ctx, m.business_id);
@@ -181,7 +181,9 @@ export async function sendOne(ctx: Ctx, id: string): Promise<string> {
     await q(ctx, `UPDATE wa.messages SET status = 'sent', provider_message_id = $2, number_id = $3, category = $4, cost_paise = $5, template_name = $6, sent_at = $7, attempts = attempts + 1, error_code = NULL, error = NULL,
       kind = CASE WHEN $6::text IS NOT NULL THEN 'template' ELSE kind END WHERE id = $1`, [m.id, res.provider_message_id, number.id, category, cost, templateName, ctx.now]);
     await q(ctx, `UPDATE wa.conversations SET last_outbound_at = $2 WHERE id = $1`, [conv.id, ctx.now]);
-    if (['staff', 'bot', 'ai', 'agent'].includes(m.source)) await q(ctx, `UPDATE wa.conversations SET awaiting_reply_since = NULL, unread = 0, first_response_at = coalesce(first_response_at, $2) WHERE id = $1 AND awaiting_reply_since IS NOT NULL`, [conv.id, ctx.now]);
+    // a reply answers the customer; a bot acknowledgment after a hand-over does not (a person still has to answer)
+    if (['staff', 'bot', 'ai', 'agent'].includes(m.source)) await q(ctx, `UPDATE wa.conversations SET first_response_at = coalesce(first_response_at, $2),
+      awaiting_reply_since = CASE WHEN $3 OR NOT ('handover' = ANY(labels)) THEN NULL ELSE awaiting_reply_since END, unread = CASE WHEN $3 THEN 0 ELSE unread END WHERE id = $1 AND awaiting_reply_since IS NOT NULL`, [conv.id, ctx.now, ['staff', 'agent'].includes(m.source)]);
     if (m.outbox_id) await updateMessageStatus(ctx, m.outbox_id, 'sent');
     return `sent_${category}`;
   } catch (e) {

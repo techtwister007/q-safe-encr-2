@@ -191,7 +191,7 @@ export async function quoteBooking(ctx: Ctx, businessId: string, customerId: str
   };
 }
 
-export interface CustomerBookingInput extends SlotQuery { start_at: string; offer_code?: string | null; payment_method?: 'pay_at_salon' | 'online'; notes?: string | null }
+export interface CustomerBookingInput extends SlotQuery { start_at: string; offer_code?: string | null; payment_method?: 'pay_at_salon' | 'online'; notes?: string | null; /** hold the slot as a request for staff to confirm (AI 'propose' mode) */ request_only?: boolean; source?: string }
 
 /**
  * Book a slot as a logged-in customer. The slot is checked again inside the transaction under a lock per stylist and day,
@@ -209,11 +209,11 @@ export async function createCustomerBooking(ctx: Ctx, businessId: string, custom
     [customerId, startAt, new Date(startAt.getTime() + spec.duration_min * MIN)]);
   if (clash) throw conflict('You already have an appointment at this time.', { code: 'customer_clash' });
   const quote = await quoteBooking(ctx, businessId, customerId, input);
-  const auto = f['booking.online_auto_confirm'] !== false;
+  const auto = !input.request_only && f['booking.online_auto_confirm'] !== false;
   const addonNames = spec.lines.flatMap((l) => l.addons.map((a) => a.name));
   const notes = [addonNames.length ? `Add-ons: ${addonNames.join(', ')}` : '', input.notes?.slice(0, 300) ?? ''].filter(Boolean).join('\n') || null;
   const booking = await createBooking(ctx, businessId, {
-    customer_id: customerId, status: auto ? 'confirmed' : 'requested', source: 'app', start_at: startAt.toISOString(), notes,
+    customer_id: customerId, status: auto ? 'confirmed' : 'requested', source: input.source ?? 'app', start_at: startAt.toISOString(), notes,
     lines: spec.lines.map((l, i) => ({ item_id: l.item.id, variant_id: l.variant?.id ?? null, staff_id: slot.staff_id, duration_min: l.duration_min,
       start_at: new Date(startAt.getTime() + spec.lines.slice(0, i).reduce((acc, x) => acc + x.duration_min, 0) * MIN).toISOString() })),
   });

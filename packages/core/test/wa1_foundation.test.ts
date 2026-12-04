@@ -163,7 +163,7 @@ describe('engine with the fake provider', () => {
     const rem = msgs.find((m: any) => m.type === 'booking_reminder');
     expect(rem).toMatchObject({ status: 'sent', category: 'service', cost_paise: 0, kind: 'buttons' });
     expect(rem.body.startsWith('Glamour Studio:')).toBe(false); // Mode B: no salon prefix
-    const sent = fakeWa.sentTo('+919800000202').find((s) => s.msg.kind === 'buttons')!;
+    const sent = fakeWa.sentTo('+919800000202').find((s) => s.msg.kind === 'buttons' && (s.msg as any).buttons[0].id.startsWith('act:confirm'))!;
     expect((sent.msg as any).buttons.map((b: any) => b.id)).toEqual(['act:confirm:bk2', 'act:reschedule:bk2', 'act:cancel:bk2']);
   });
 

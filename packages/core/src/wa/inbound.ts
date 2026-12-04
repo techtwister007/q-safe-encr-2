@@ -158,7 +158,7 @@ async function handleMessage(ctx: Ctx, n: NumberRow, e: Extract<InboundEvent, { 
   return businessId;
 }
 
-async function ensureCustomer(ctx: Ctx, businessId: string, conv: Conversation, source = 'whatsapp') {
+export async function ensureCustomer(ctx: Ctx, businessId: string, conv: Conversation, source = 'whatsapp') {
   if (conv.customer_id) return conv.customer_id;
   const c = await createCustomer(ctx, businessId, { name: conv.name || 'WhatsApp contact', phone: conv.phone, source, force: true } as any);
   await q(ctx, 'UPDATE wa.conversations SET customer_id = $2 WHERE id = $1', [conv.id, c.id]);
@@ -228,6 +228,13 @@ export async function routeShared(ctx: Ctx, n: NumberRow, e: Extract<InboundEven
   if (e.reply_to) {
     const m = await one(ctx, 'SELECT business_id FROM wa.messages WHERE number_id = $1 AND provider_message_id = $2', [n.id, e.reply_to]);
     if (m) return { business_id: m.business_id };
+  }
+  // "LOGIN 4821 <salon>" from the customer app's Login with WhatsApp button
+  const login = text.match(/^\s*login\s*(\d{4})\b/i);
+  if (login) {
+    const cands = await q(ctx, `SELECT i.business_id, b.name FROM wa.login_intents i JOIN businesses b ON b.id = i.business_id WHERE i.code = $1 AND i.status = 'waiting' AND i.expires_at > $2`, [login[1], ctx.now]);
+    const hit = cands.length === 1 ? cands[0] : cands.find((c) => text.toLowerCase().includes(String(c.name).toLowerCase()));
+    if (hit) return { business_id: hit.business_id };
   }
   const pending = await one(ctx, `SELECT * FROM wa.shared_routing WHERE number_id = $1 AND phone = $2 AND purpose = 'route'`, [n.id, phone]);
   if (pending) {
