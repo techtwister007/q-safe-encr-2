@@ -1,0 +1,130 @@
+/**
+ * Demo data: `npm run seed` (add `-- --reset` to wipe the database first).
+ * Creates the VectorScale agency, a premium demo salon with 60 days of history, a basic salon,
+ * logins for every role, and API keys for an AI agent and the WhatsApp system.
+ */
+import {
+  migrate, withTx, SYSTEM, bootstrapPlatform, createAgency, createBusiness, addBusinessMember, createUser, q, setupDemoSalon, createCustomer, createOrder,
+  createBooking, createLead, addReputationSnapshot, createSmartLink, publishSite, updateSiteDraft, submitClosing, createApiKey, actorForUser, closePools,
+  zonedTime, localDate, addDays, requestBooking, previewBill, expectedForDay,
+} from '../index.ts';
+
+const reset = process.argv.includes('--reset');
+await migrate({ reset });
+await withTx(SYSTEM, (ctx) => bootstrapPlatform(ctx));
+
+const exists = await withTx(SYSTEM, (ctx) => q(ctx, `SELECT id FROM agencies WHERE slug = 'vectorscale'`));
+if (exists.length) {
+  console.log('Demo data already present. Run `npm run seed -- --reset` to start over.');
+  await closePools();
+  process.exit(0);
+}
+
+const NAMES = ['Aarti Jain', 'Neha Sharma', 'Pooja Verma', 'Riya Gupta', 'Sneha Patel', 'Kavya Iyer', 'Ishita Rao', 'Megha Joshi', 'Anjali Singh', 'Tanvi Mehta',
+  'Rahul Khanna', 'Arjun Nair', 'Vikram Das', 'Karan Malhotra', 'Rohit Yadav', 'Simran Kaur', 'Nidhi Agarwal', 'Shreya Ghosh', 'Divya Menon', 'Priya Kapoor'];
+
+const out = await withTx(SYSTEM, async (ctx) => {
+  const agency = await createAgency(ctx, { name: 'VectorScale', slug: 'vectorscale' });
+  const admin = await createUser(ctx, { email: 'admin@vectorscale.in', name: 'VectorScale Admin', password: 'admin1234', is_platform_admin: true });
+  await q(ctx, `INSERT INTO agency_members (agency_id, user_id, role) VALUES ($1,$2,'agency_admin')`, [agency.id, admin.id]);
+  const salon = await createBusiness(ctx, { agency_id: agency.id, name: 'Glamour Studio', slug: 'glamour-studio', plan: 'premium', tags: ['indore', 'unisex'], profile: {
+    address: '12 MG Road, Vijay Nagar', city: 'Indore', phone: '+919800000001', whatsapp: '+919800000001', owner_phone: '+919800000009', owner_name: 'Asha',
+    google_review_url: 'https://g.page/r/glamour-studio/review', instagram_url: 'https://instagram.com/glamourstudio', upi_id: 'glamour@upi', upi_name: 'Glamour Studio',
+    about: 'Hair, skin and bridal studio in Vijay Nagar since 2015.', gstin: '23ABCDE1234F1Z5',
+    hours: { mon: { open: '10:00', close: '21:00' }, tue: 'closed', wed: { open: '10:00', close: '21:00' }, thu: { open: '10:00', close: '21:00' }, fri: { open: '10:00', close: '21:00' }, sat: { open: '09:00', close: '21:30' }, sun: { open: '09:00', close: '21:30' } },
+    faq: [{ q: 'Do I need an appointment?', a: 'Walk-ins are welcome; booking avoids waiting.' }, { q: 'Do you do bridal trials?', a: 'Yes, book a trial 2–4 weeks before the wedding.' }] } });
+  const basic = await createBusiness(ctx, { agency_id: agency.id, name: 'Hair Hub', slug: 'hair-hub', plan: 'basic', tags: ['bhopal'], profile: { address: 'New Market, Bhopal', city: 'Bhopal', phone: '+919800000101', owner_phone: '+919800000109' } });
+  const owner = await addBusinessMember(ctx, salon.id, { email: 'owner@glamour.in', name: 'Asha (Owner)', password: 'owner1234', role: 'owner', pin: '1111' });
+  await addBusinessMember(ctx, salon.id, { email: 'desk@glamour.in', name: 'Priya (Reception)', password: 'desk1234', role: 'receptionist', pin: '2222' });
+  await addBusinessMember(ctx, salon.id, { email: 'manager@glamour.in', name: 'Rohan (Manager)', password: 'manager1234', role: 'manager', pin: '3333' });
+  await addBusinessMember(ctx, basic.id, { email: 'owner@hairhub.in', name: 'Bala (Owner)', password: 'owner1234', role: 'owner', pin: '1111' });
+  const d = await setupDemoSalon(ctx, salon.id);
+  await setupDemoSalon(ctx, basic.id);
+  return { agency, admin, salon, basic, owner, d };
+});
+
+// 60 days of history (each day in its own transaction, as if it happened then)
+const { salon, d } = out;
+const today = localDate(new Date());
+const customers: any[] = [];
+await withTx(SYSTEM, async (ctx) => {
+  for (let i = 0; i < NAMES.length; i++) {
+    customers.push(await createCustomer(ctx, salon.id, { name: NAMES[i], phone: `98260${String(10000 + i * 37).padStart(5, '0')}`, consent: i % 4 === 3 ? 'unknown' : 'opted_in',
+      birthday: `199${i % 10}-${String((i % 12) + 1).padStart(2, '0')}-${String((i % 27) + 1).padStart(2, '0')}`, gender: i < 10 || i > 14 ? 'female' : 'male', source: i % 3 === 0 ? 'instagram' : 'walk_in' }));
+  }
+}, { now: zonedTime(addDays(today, -61), '10:00') });
+
+let rnd = 7;
+const rand = (n: number) => { rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd % n; };
+const services = [
+  () => ({ item_id: d.haircut.id, variant_id: d.haircut.variants[rand(2)].id }), () => ({ item_id: d.spa.id, variant_id: d.spa.variants[rand(3)].id }),
+  () => ({ item_id: d.facial.id }), () => ({ item_id: d.beard.id }), () => ({ item_id: d.colour.id, price_paise: 150000 + rand(10) * 25000 }),
+];
+const staff = [d.ravi.id, d.sana.id, d.meera.id];
+for (let day = 60; day >= 1; day--) {
+  const date = addDays(today, -day);
+  if (new Date(`${date}T00:00:00Z`).getUTCDay() === 2) continue; // closed Tuesdays
+  const bills = 3 + rand(5);
+  for (let b = 0; b < bills; b++) {
+    const c = customers[rand(customers.length)];
+    const lines = [{ ...services[rand(services.length)](), staff_id: staff[rand(3)] }];
+    if (rand(3) === 0) lines.push({ ...services[rand(services.length)](), staff_id: staff[rand(3)] });
+    await withTx(SYSTEM, async (ctx) => {
+      const p = await previewBill(ctx, salon.id, { customer_id: c.id, lines });
+      const modes = ['cash', 'upi', 'upi', 'card'] as const;
+      const bal = p.total_paise;
+      await createOrder(ctx, salon.id, { customer_id: c.id, lines, payments: bal ? [{ mode: modes[rand(4)], amount_paise: bal }] : [] });
+    }, { now: zonedTime(date, `${String(11 + b).padStart(2, '0')}:${String(rand(50) + 5).padStart(2, '0')}`) }).catch((e) => console.warn('skip bill', e.message));
+  }
+  await withTx(SYSTEM, async (ctx) => {
+    const e = await expectedForDay(ctx, salon.id, date);
+    const diff = rand(6) === 0 ? -10000 : 0;
+    await submitClosing(ctx, salon.id, { date, counted_cash_paise: e.by_mode.cash + diff, note: diff ? 'Change given short' : null });
+  }, { now: zonedTime(date, '21:10') });
+}
+
+// cards, bookings, leads, reputation, site, links
+await withTx(SYSTEM, async (ctx) => {
+  await createOrder(ctx, salon.id, { customer_id: customers[0].id, lines: [{ product_id: d.membership.id }], payments: [{ mode: 'upi', amount_paise: 99900 }] });
+  await createOrder(ctx, salon.id, { customer_id: customers[1].id, lines: [{ product_id: d.prepaid.id }], payments: [{ mode: 'card', amount_paise: 500000 }] });
+  await createOrder(ctx, salon.id, { customer_id: customers[10].id, lines: [{ product_id: d.pkg.id }], payments: [{ mode: 'cash', amount_paise: 120000 }] });
+}, { now: zonedTime(addDays(today, -20), '12:00') });
+await withTx(SYSTEM, async (ctx) => {
+  const tomorrow = addDays(today, 1);
+  await createBooking(ctx, salon.id, { customer_id: customers[2].id, start_at: zonedTime(tomorrow, '11:00').toISOString(), lines: [{ item_id: d.facial.id, staff_id: d.ravi.id }] });
+  await createBooking(ctx, salon.id, { customer_id: customers[3].id, start_at: zonedTime(today, '17:30').toISOString(), lines: [{ item_id: d.haircut.id, variant_id: d.haircut.variants[1].id, staff_id: d.sana.id }] });
+  await requestBooking(ctx, salon.id, { name: 'Bride Mehak', phone: '9826099001', items: [{ item_id: d.bridalMakeup.id, variant_id: d.bridalMakeup.variants[1].id }], date: addDays(today, 3), time_of_day: 'morning', source: 'website', event_date: addDays(today, 40) });
+  await createLead(ctx, salon.id, { name: 'Sakshi', phone: '9826099002', source: 'instagram', interested_item_id: d.colour.id, notes: 'Asked price of global colour' });
+  await createLead(ctx, salon.id, { name: 'Unknown caller', phone: '9826099003', source: 'call' });
+  await addReputationSnapshot(ctx, salon.id, { date: addDays(today, -60), rating: 4.2, review_count: 86 });
+  await addReputationSnapshot(ctx, salon.id, { date: addDays(today, -30), rating: 4.3, review_count: 104 });
+  await addReputationSnapshot(ctx, salon.id, { date: today, rating: 4.5, review_count: 131 });
+  await updateSiteDraft(ctx, salon.id, { content: { testimonials: [{ name: 'Neha', text: 'Best hair spa in Indore!', rating: 5 }, { name: 'Arjun', text: 'Quick, clean and friendly.', rating: 5 }], announcement: 'Bridal season bookings open' } });
+  await publishSite(ctx, salon.id, 'Launch');
+  await publishSite(ctx, out.basic.id, 'Launch');
+  await createSmartLink(ctx, salon.id, { placement: 'counter', label: 'Counter NFC standee', code: 'glam' });
+  await createSmartLink(ctx, salon.id, { placement: 'mirror', label: 'Mirror QR' });
+});
+
+// pretend the WhatsApp system delivered everything that was due before today
+await withTx(SYSTEM, (ctx) => q(ctx, `UPDATE message_requests SET status = 'delivered', dispatched_at = send_after, status_at = send_after WHERE status = 'pending' AND send_after < $1`, [zonedTime(today, '00:00')]));
+
+const agencyActor = await withTx(SYSTEM, (ctx) => actorForUser(ctx, out.admin.id));
+const agentKey = await withTx(agencyActor, (ctx) => createApiKey(ctx, { agency_id: out.agency.id, name: 'Claude Code', kind: 'agent', permissions: ['write'] }));
+const waKey = await withTx(agencyActor, (ctx) => createApiKey(ctx, { agency_id: out.agency.id, name: 'WhatsApp system', kind: 'whatsapp' }));
+await closePools();
+
+console.log(`
+Demo ready.
+  Staff app:       http://localhost:3000/app
+  Demo salon site: http://localhost:3000/glamour-studio      Tap page: http://localhost:3000/t/glam
+  Logins (email / password, PIN):
+    VectorScale admin  admin@vectorscale.in / admin1234
+    Salon owner        owner@glamour.in / owner1234   PIN 1111
+    Reception          desk@glamour.in / desk1234     PIN 2222
+    Manager            manager@glamour.in / manager1234 PIN 3333
+  API keys (shown once):
+    AI agent (MCP):    ${agentKey.token}
+    WhatsApp system:   ${waKey.token}
+  MCP: VS_API_URL=http://localhost:3000 VS_API_KEY=<agent key> npm run mcp
+`);
