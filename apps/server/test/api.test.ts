@@ -240,3 +240,42 @@ describe('control centre over HTTP', () => {
     expect(r.text).toContain('Meena');
   });
 });
+
+describe('production endpoints', () => {
+  it('health, deep health, TLS ask, PDFs and login rate limit', async () => {
+    const h = await call('GET', '/api/v1/health');
+    expect(h.status).toBe(200);
+    expect(h.json.ok).toBe(true);
+    const deep = await call('GET', '/api/v1/health/deep');
+    expect([200, 503]).toContain(deep.status);
+    expect(Array.isArray(deep.json.problems)).toBe(true);
+    process.env.HEALTH_TOKEN = 'tok';
+    expect((await call('GET', '/api/v1/health/deep')).status).toBe(401);
+    expect([200, 503]).toContain((await call('GET', '/api/v1/health/deep?token=tok')).status);
+    delete process.env.HEALTH_TOKEN;
+
+    expect((await call('GET', '/internal/tls-ask?domain=localhost')).status).toBe(200);
+    expect((await call('GET', '/internal/tls-ask?domain=random-site.example')).status).toBe(404);
+
+    await call('POST', `/api/v1/businesses/${A()}/reports`, { cookie: ownerCookie, body: { month: '2026-11' } });
+    const pdf = await app.request(`http://localhost/api/v1/businesses/${A()}/reports/2026-11/pdf`, { headers: { cookie: ownerCookie } });
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('content-type')).toBe('application/pdf');
+    expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+    await call('POST', `/api/v1/businesses/${A()}/links`, { cookie: ownerCookie, body: { placement: 'mirror' } });
+    const qr = await app.request(`http://localhost/api/v1/businesses/${A()}/links/print.pdf`, { headers: { cookie: ownerCookie } });
+    expect(qr.status).toBe(200);
+    expect(qr.headers.get('content-type')).toBe('application/pdf');
+    // receptionist cannot read reports
+    expect((await call('GET', `/api/v1/businesses/${A()}/reports/2026-11/pdf`, { cookie: recCookie })).status).toBe(403);
+
+    // shared limiter: 10 logins per 10 minutes per client IP
+    const ip = { 'x-forwarded-for': '203.0.113.9' };
+    const codes = [];
+    for (let i = 0; i < 11; i++) codes.push((await call('POST', '/api/v1/auth/login', { body: { email: 'nobody@x.test', password: 'x' }, headers: ip })).status);
+    expect(codes.slice(0, 10).every((c) => c === 401)).toBe(true);
+    expect(codes[10]).toBe(429);
+    // a forged earlier hop does not give a fresh bucket
+    expect((await call('POST', '/api/v1/auth/login', { body: { email: 'nobody@x.test', password: 'x' }, headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.9' } })).status).toBe(429);
+  });
+});

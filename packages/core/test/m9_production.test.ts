@@ -130,3 +130,32 @@ describe('PDF exports', () => {
     expect((q.toString('latin1').match(/\/Type \/Page\b/g) ?? []).length).toBe(3); // 2 placements + NFC guide
   });
 });
+
+describe('operations', () => {
+  it('production config check, error alerts, single-run job lock, deep health', async () => {
+    const { productionConfigProblems, reportError, runJob, deepHealth } = await import('../src/index.ts');
+    expect(productionConfigProblems({ NODE_ENV: 'development' })).toEqual([]);
+    const bad = productionConfigProblems({ NODE_ENV: 'production', VS_SECRET: 'dev-secret-change-me', PUBLIC_BASE_URL: 'http://x' });
+    expect(bad.length).toBeGreaterThanOrEqual(4);
+    expect(productionConfigProblems({ NODE_ENV: 'production', VS_SECRET: 'a'.repeat(64), PUBLIC_BASE_URL: 'https://vectorscale.in', DATABASE_URL: 'postgres://vs_owner:Strong1@db/vectorscale', APP_DATABASE_URL: 'postgres://vs_app:Strong2@db/vectorscale', APP_DB_PASSWORD: 'Strong2' })).toEqual([]);
+
+    const sent: any[] = [];
+    process.env.ALERT_WEBHOOK_URL = 'https://hooks.example/alert';
+    const fake = (async (_u: any, init: any) => { sent.push(JSON.parse(init.body)); return new Response('ok'); }) as any;
+    const errSpy = console.error; console.error = () => {};
+    expect(await reportError(new Error('boom'), { where: 'test' }, fake)).toBe(true);
+    expect(await reportError(new Error('boom'), { where: 'test' }, fake)).toBe(false); // de-duplicated
+    console.error = errSpy;
+    delete process.env.ALERT_WEBHOOK_URL;
+    expect(sent[0].text).toContain('boom');
+
+    let release!: () => void;
+    const slow = runJob('automations', () => new Promise<string>((r) => { release = () => r('first'); }));
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await runJob('automations', async () => 'second')).toBeNull(); // another "instance" holds the lock
+    release();
+    expect(await slow).toBe('first');
+    const h = await deepHealth({ jobsEnabled: true });
+    expect(h.jobs!.find((j: any) => j.job === 'automations')).toBeTruthy();
+  });
+});

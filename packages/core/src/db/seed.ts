@@ -10,6 +10,10 @@ import {
 } from '../index.ts';
 
 const reset = process.argv.includes('--reset');
+if (process.env.NODE_ENV === 'production' && !process.argv.includes('--i-know-this-is-production')) {
+  console.error('The demo seed is for development. In production use `npm run create-admin` (see DEPLOY.md).');
+  process.exit(1);
+}
 await migrate({ reset });
 await withTx(SYSTEM, (ctx) => bootstrapPlatform(ctx));
 
@@ -81,7 +85,7 @@ for (let day = 60; day >= 1; day--) {
   }
   await withTx(SYSTEM, async (ctx) => {
     const e = await expectedForDay(ctx, salon.id, date);
-    const diff = rand(6) === 0 ? -10000 : 0;
+    const diff = rand(6) === 0 && e.by_mode.cash >= 10000 ? -10000 : 0;
     await submitClosing(ctx, salon.id, { date, counted_cash_paise: e.by_mode.cash + diff, note: diff ? 'Change given short' : null });
   }, { now: zonedTime(date, '21:10') });
 }

@@ -203,12 +203,12 @@ export async function saveMedia(ctx: Ctx, businessId: string, input: { filename:
     const widths = MEDIA_WIDTHS.filter((w, i) => i === 0 || w <= srcW * 1.2);
     for (const w of widths) {
       const out = await sharp(buf).rotate().resize({ width: w, withoutEnlargement: true }).webp({ quality: 78 }).toBuffer({ resolveWithObject: true });
-      const k = `${businessId}/${row.id}-${w}.webp`;
+      if (variants.some((v) => v.width === out.info.width)) continue; // small source: sizes collapse
+      const k = `${businessId}/${row.id}-${out.info.width}.webp`;
       files.push({ key: k, data: out.data });
       variants.push({ width: out.info.width, key: k, size: out.data.length });
       width = out.info.width; height = out.info.height;
     }
-    variants = variants.filter((v, i, a) => a.findIndex((x) => x.width === v.width) === i);
     key = variants[variants.length - 1].key;
     mime = 'image/webp';
   }

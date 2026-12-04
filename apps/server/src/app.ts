@@ -18,7 +18,7 @@ export function errorBody(e: unknown): { status: number; body: any } {
   if (pg?.code === '23503') return { status: 400, body: { error: { code: 'bad_reference', message: 'Refers to something that does not exist', details: pg.detail ?? null } } };
   if (pg?.code === '22P02') return { status: 400, body: { error: { code: 'bad_request', message: 'Invalid id or value', details: null } } };
   if (pg?.code === '42501') return { status: 403, body: { error: { code: 'forbidden', message: 'Not allowed for this business', details: null } } };
-  console.error(e);
+  void core.reportError(e, { where: 'request' });
   return { status: 500, body: { error: { code: 'internal', message: 'Something went wrong', details: null } } };
 }
 
@@ -66,9 +66,17 @@ export function createApp() {
 
   // client custom domains (www.mysalon.in/...) are served as /<slug>/... internally
   const mainHosts = new Set([new URL(core.publicBase()).hostname, new URL(core.shortBase()).hostname, 'localhost', '127.0.0.1']);
+  // Caddy asks before issuing an on-demand certificate: only our own hosts and verified client domains get one
+  app.get('/internal/tls-ask', async (c) => {
+    const domain = (c.req.query('domain') ?? '').toLowerCase();
+    if (!domain) return c.text('missing domain', 400);
+    if (mainHosts.has(domain)) return c.text('ok');
+    const b = await core.withTx(core.SYSTEM, (ctx) => core.businessForHost(ctx, domain));
+    return b ? c.text('ok') : c.text('unknown domain', 404);
+  });
   app.use('*', async (c, next) => {
     const host = (c.req.header('host') ?? '').toLowerCase().split(':')[0];
-    if (!host || mainHosts.has(host) || customHostRequests.has(c.req.raw) || /^\/(api|media|t|app|static)(\/|$)/.test(c.req.path)) return next();
+    if (!host || mainHosts.has(host) || customHostRequests.has(c.req.raw) || /^\/(api|media|t|app|static|internal)(\/|$)/.test(c.req.path)) return next();
     const b = await core.withTx(core.SYSTEM, (ctx) => core.businessForHost(ctx, host));
     if (!b) return next();
     const url = new URL(c.req.url);
@@ -88,7 +96,14 @@ export function createApp() {
     await next();
   });
 
-  api.get('/health', (c) => c.json({ ok: true }));
+  // uptime monitors: /health (database reachable) and /health/deep (jobs ran, messages not stuck, webhooks ok)
+  api.get('/health', async (c) => { const h = await core.healthCheck(); return c.json(h, h.ok ? 200 : 503); });
+  api.get('/health/deep', async (c) => {
+    const token = process.env.HEALTH_TOKEN;
+    if (token && c.req.query('token') !== token && c.req.header('authorization') !== `Bearer ${token}`) return c.json({ error: { code: 'unauthorized', message: 'Health token required' } }, 401);
+    const h = await core.deepHealth({ jobsEnabled: process.env.JOBS !== 'off' });
+    return c.json(h, h.ok ? 200 : 503);
+  });
   api.get('/openapi.json', (c) => c.json(openApiDocument(`${core.publicBase()}/api/v1`)));
 
   // auth

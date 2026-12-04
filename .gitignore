@@ -3,3 +3,4 @@ data/
 *.log
 .env
 test-results/
+deploy/backups/

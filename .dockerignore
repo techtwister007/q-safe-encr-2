@@ -1,0 +1,13 @@
+node_modules
+data
+test-results
+docs/screenshots
+*.log
+.env
+.env.*
+.git
+app.py
+index.html
+list.txt
+req.txt
+deploy/backups

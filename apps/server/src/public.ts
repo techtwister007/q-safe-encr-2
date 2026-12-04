@@ -125,7 +125,7 @@ export function publicPages() {
 
   app.get('/media/*', async (c) => {
     const rel = c.req.path.slice('/media/'.length);
-    if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}(-\d{2,4})?\.(jpg|png|webp|gif|svg)$/.test(rel)) return c.notFound();
+    if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}(-\d{1,5})?\.(jpg|png|webp|gif|svg)$/.test(rel)) return c.notFound();
     try {
       const buf = await readFile(path.join(core.mediaDir(), rel));
       const ext = rel.split('.').pop()!;

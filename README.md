@@ -69,6 +69,11 @@ Demo logins:
 | `PORT` | 3000 | |
 | `JOBS` | on | `off` disables background automations and webhook delivery |
 | `AUTOMATION_INTERVAL_MS` | 300000 | How often automations run |
+| `MEDIA_CDN_URL` | (none) | Serve uploaded images from a CDN |
+| `TRUSTED_IP_HEADER` | (none) | e.g. `cf-connecting-ip` behind Cloudflare (for rate limits) |
+| `ALERT_WEBHOOK_URL` | (none) | Slack/Discord/Google Chat webhook for errors, failed jobs and failed backups |
+| `HEALTH_TOKEN` | (none) | Protects `/api/v1/health/deep` |
+| `NODE_ENV` | | `production` turns on the startup safety checks |
 
 ## Tests
 
@@ -117,15 +122,19 @@ Claude Code / Claude Desktop config:
 
 See `AGENTS.md` for the rules agents follow.
 
-## Known gaps (MVP build)
+## Production
+
+See **[DEPLOY.md](DEPLOY.md)**. It covers:
+
+- a Docker Compose stack (Postgres 16, the app, Caddy with automatic HTTPS including client custom domains, nightly backups and weekly restore drills);
+- India-region hosting;
+- uptime monitoring through `/api/v1/health` and `/api/v1/health/deep`;
+- error alerts to Slack, Discord or Google Chat;
+- an optional media CDN.
+
+Create the first admin with `npm run create-admin`. In production the demo seed refuses to run.
+
+## Not built yet
 
 - The staff UI is functional but deliberately plain; a full UI pass is next.
-- Uploaded images are stored as-is: no compression and no CDN.
-- Import accepts CSV and phone contacts (VCF). Excel files must be saved as CSV first.
-- Rate limits are in memory and per process. Use Redis or a proxy when running more than one instance.
-- The monthly report is a printable page (use the browser's "Save as PDF"), not a generated PDF file.
-- QR artwork export is PNG/SVG, not PDF.
-- Optional loyalty-point expiry is not implemented.
-- Custom-domain HTTPS certificates must come from the reverse proxy (e.g. Caddy on-demand TLS); the app does the verification and routing.
-- Backups, monitoring and India-region hosting are deployment tasks and are not in this repository.
-- P2/P3 items in the spec (online payments, real-time slot booking, offline billing, client invoicing and so on) are not built.
+- P2/P3 items in the spec (online payments, real-time slot booking, offline billing, client invoicing, gift cards, referrals and so on) are not built.

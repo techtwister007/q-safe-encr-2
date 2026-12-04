@@ -1,0 +1,43 @@
+# Caddy: HTTPS for the main and short domains, plus on-demand certificates for verified client custom domains.
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		# the app answers 200 only for its own hosts and client domains whose DNS was verified in the Control Centre
+		ask http://app:3000/internal/tls-ask
+	}
+}
+
+(app) {
+	encode zstd gzip
+	# internal endpoints are only for Caddy itself
+	respond /internal/* 404
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+	reverse_proxy app:3000 {
+		health_uri /api/v1/health
+	}
+}
+
+{$PRIMARY_DOMAIN} {
+	import app
+}
+
+www.{$PRIMARY_DOMAIN} {
+	redir https://{$PRIMARY_DOMAIN}{uri} permanent
+}
+
+{$SHORT_DOMAIN} {
+	import app
+}
+
+# client custom domains (www.mysalon.in → the salon's site); certificate issued on first visit after verification
+https:// {
+	tls {
+		on_demand
+	}
+	import app
+}

@@ -30,4 +30,5 @@ export * from './services/links.ts';
 export * from './services/agency.ts';
 export * from './services/ratelimit.ts';
 export * from './services/pdf.ts';
+export * from './services/ops.ts';
 export * from './services/public.ts';

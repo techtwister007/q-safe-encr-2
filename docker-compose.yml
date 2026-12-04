@@ -1,0 +1,78 @@
+# VectorScale OS production stack: Postgres 16 + app + Caddy (automatic HTTPS, incl. client custom domains) + daily backups.
+# Usage: cp deploy/env.production.example .env && edit it, then: docker compose up -d --build
+services:
+  db:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: vectorscale
+      POSTGRES_USER: vs_owner
+      POSTGRES_PASSWORD: ${DB_OWNER_PASSWORD:?set DB_OWNER_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vs_owner -d vectorscale"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # not published to the host: only the app and backup containers can reach it
+
+  app:
+    build: .
+    image: vectorscale-os:latest
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://vs_owner:${DB_OWNER_PASSWORD}@db:5432/vectorscale
+      APP_DATABASE_URL: postgres://vs_app:${APP_DB_PASSWORD}@db:5432/vectorscale
+      MEDIA_DIR: /data/media
+    volumes:
+      - media:/data/media
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file: .env
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      PGHOST: db
+      PGUSER: vs_owner
+      PGPASSWORD: ${DB_OWNER_PASSWORD}
+      PGDATABASE: vectorscale
+      BACKUP_DIR: /backups
+      MEDIA_DIR: /data/media
+    volumes:
+      - ./scripts:/scripts:ro
+      - ${BACKUP_HOST_DIR:-./deploy/backups}:/backups
+      - media:/data/media:ro
+    entrypoint: ["/bin/bash", "/scripts/backup-loop.sh"]
+
+volumes:
+  pgdata:
+  media:
+  caddy_data:
+  caddy_config:

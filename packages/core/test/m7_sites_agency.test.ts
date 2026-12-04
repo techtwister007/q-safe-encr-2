@@ -117,7 +117,7 @@ describe('domains & media', () => {
   it('media upload validates type and size', async () => {
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
     const m = await withTx(owner, (ctx) => saveMedia(ctx, A(), { filename: 'a.png', mime: 'image/png', data: png.toString('base64') }));
-    expect(m.url).toMatch(/^\/media\/.+-480\.webp$/); // photos are re-encoded as WebP
+    expect(m.url).toMatch(/^\/media\/.+-\d+\.webp$/); // photos are re-encoded as WebP
     await expect(withTx(owner, (ctx) => saveMedia(ctx, A(), { filename: 'a.exe', mime: 'application/x-msdownload', data: 'AAAA' }))).rejects.toThrow(/Only JPEG/);
   });
 });

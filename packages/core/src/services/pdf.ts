@@ -18,6 +18,11 @@ async function newDoc() {
   if (bold) { doc.registerFont('bold', bold); fonts.bold = 'bold'; }
   else if (regular) fonts.bold = 'body';
   doc.font(fonts.regular);
+  if (!regular) {
+    // built-in Helvetica has no ₹ or ★: rewrite them so text from report data stays readable
+    const text = doc.text.bind(doc);
+    (doc as any).text = (str: any, ...rest: any[]) => text(typeof str === 'string' ? str.replace(/₹\s?/g, 'Rs. ').replace(/★/g, ' stars') : str, ...rest);
+  }
   const chunks: Buffer[] = [];
   doc.on('data', (c: Buffer) => chunks.push(c));
   const done = new Promise<Buffer>((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
@@ -43,7 +48,7 @@ export async function reportPdf(report: { period: string; data: any }, businessN
     items.slice(0, 4).forEach(([label, value], k) => {
       const x = 48 + k * (w + 8);
       doc.roundedRect(x, y, w, 52, 6).fillAndStroke('#f6f6f6', '#e5e5e5');
-      doc.fillColor('#666').fontSize(9).text(label, x + 8, y + 8, { width: w - 16 });
+      doc.fillColor('#666').fontSize(9).text(label, x + 8, y + 8, { width: w - 16, height: 12, ellipsis: true, lineBreak: false });
       doc.fillColor('#111').font(fonts.bold).fontSize(14).text(value, x + 8, y + 24, { width: w - 16 }).font(fonts.regular);
     });
     doc.x = 48; doc.y = y + 62; doc.fontSize(10.5).fillColor('#222');
@@ -85,8 +90,8 @@ export async function reportPdf(report: { period: string; data: any }, businessN
   h2('What VectorScale did for you');
   const taps = (g.taps ?? []).reduce((a: number, x: any) => a + (x.opens ?? 0), 0);
   tiles([
-    ['Came back after reminders', `${g.returned_after_reminders?.customers ?? 0}`],
-    ['Their revenue', rs(g.returned_after_reminders?.revenue_paise)],
+    ['Came back (reminders)', `${g.returned_after_reminders?.customers ?? 0}`],
+    ['Their spend', rs(g.returned_after_reminders?.revenue_paise)],
     ['Messages sent', String(g.messages_sent_total ?? 0)],
     ['Card taps / scans', String(taps)],
   ]);
