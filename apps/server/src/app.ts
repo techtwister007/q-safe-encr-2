@@ -134,6 +134,18 @@ export function createApp() {
     return c.json({ ok: true });
   });
 
+  // WhatsApp provider webhook (raw body for the signature check; acknowledged fast, processed right after)
+  api.post('/wa/webhooks/:number_id', async (c) => {
+    const id = c.req.param('number_id');
+    if (!z.string().uuid().safeParse(id).success) return c.json({ error: { code: 'not_found', message: 'Unknown number' } }, 404);
+    if (!await rateLimit(`wa-hook:${id}`, 3000, 60000)) return c.json({ error: { code: 'rate_limited', message: 'Slow down' } }, 429);
+    const raw = await c.req.text();
+    const headers = Object.fromEntries([...c.req.raw.headers.entries()].map(([k, v]) => [k.toLowerCase(), v]));
+    const r = await core.wa.receiveWebhook(id, raw, headers);
+    core.wa.kickEngine();
+    return c.json({ ok: true, ...r });
+  });
+
   for (const r of routes) mount(api, r);
 
   app.route('/api/v1', api);

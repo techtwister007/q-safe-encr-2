@@ -38,3 +38,4 @@ export * from './services/staffPublic.ts';
 export * from './services/availability.ts';
 export * from './services/appData.ts';
 export * as palette from './palette.js';
+export * as wa from './wa/index.ts';

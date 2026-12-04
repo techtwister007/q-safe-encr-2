@@ -306,3 +306,4 @@ route({ method: 'GET', path: `/whatsapp${B}/context`, tag: 'whatsapp', summary: 
       menu: await core.getMenu(ctx, bid), products: await core.listStoredValueProducts(ctx, bid, true), offers: await core.listOffers(ctx, bid, true), links };
   } });
 route({ method: 'GET', path: `/whatsapp${B}/customers/:cid/card`, tag: 'whatsapp', summary: 'Balance/points/sessions for a customer (to answer "what is my balance")', handler: async ({ ctx, bid, params }) => { core.requirePerm(ctx, bid, 'customers.read'); return { balances: await core.customerBalances(ctx, params.cid), links: await core.customerLinks(ctx, bid, params.cid) }; } });
+import './wa-routes.ts';

@@ -13,7 +13,7 @@ export async function migrate({ reset = false } = {}) {
       CREATE ROLE vs_app LOGIN PASSWORD '${appPassword.replace(/'/g, "''")}' NOBYPASSRLS;
     END IF; END $$;`);
   if (reset) {
-    await pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+    await pool.query('DROP SCHEMA IF EXISTS wa CASCADE; DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   }
   await pool.query('CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())');
   const done = new Set((await pool.query('SELECT name FROM schema_migrations')).rows.map((r) => r.name));
@@ -37,6 +37,12 @@ export async function migrate({ reset = false } = {}) {
     GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO vs_app;
     GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO vs_app;
     REVOKE ALL ON schema_migrations FROM vs_app;`);
+  // WhatsApp engine schema (same grants, same row-level security)
+  await pool.query(`DO $$ BEGIN IF EXISTS (SELECT FROM pg_namespace WHERE nspname = 'wa') THEN
+    GRANT USAGE ON SCHEMA wa TO vs_app;
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA wa TO vs_app;
+    GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA wa TO vs_app;
+  END IF; END $$;`);
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
