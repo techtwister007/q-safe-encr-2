@@ -11,7 +11,7 @@ const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 const MIN = 60_000;
 
 export interface ServiceSpec {
-  item: { id: string; name: string; category_id: string | null; duration_min: number; price_paise: number; price_type: string; min_price_paise: number | null };
+  item: { id: string; name: string; category_id: string | null; duration_min: number; price_paise: number; price_type: string; min_price_paise: number | null; photo_url: string | null };
   variant: { id: string; name: string; price_paise: number } | null;
   addons: { id: string; name: string; price_paise: number; duration_min: number }[];
   duration_min: number;
@@ -19,7 +19,7 @@ export interface ServiceSpec {
 
 /** Duration and eligible staff for what the customer picked (service + variant + add-ons). */
 export async function serviceSpec(ctx: Ctx, businessId: string, input: { item_id: string; variant_id?: string | null; addon_ids?: string[] }): Promise<ServiceSpec> {
-  const item = await one(ctx, `SELECT id, name, category_id, duration_min, price_paise, price_type, min_price_paise FROM catalogue_items WHERE id = $1 AND business_id = $2 AND active AND kind = 'service'`, [input.item_id, businessId]);
+  const item = await one(ctx, `SELECT id, name, category_id, duration_min, price_paise, price_type, min_price_paise, photo_url FROM catalogue_items WHERE id = $1 AND business_id = $2 AND active AND kind = 'service'`, [input.item_id, businessId]);
   if (!item) throw notFound('Service');
   let variant = null;
   if (input.variant_id) {

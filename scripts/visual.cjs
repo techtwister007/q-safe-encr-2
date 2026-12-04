@@ -137,8 +137,8 @@ const SCREENS = (ctx) => [
     await api(ap, 'POST', '/api/v1/auth/login', { email: 'owner@glamour.in', password: 'owner1234' });
     const me = await api(mp, 'GET', `/api/v1/public/${bid}/me`);
     const prods = await api(ap, 'GET', `/api/v1/businesses/${bid}/products`);
-    const mem = (prods.json || []).find((x) => x.type === 'membership'), pre = (prods.json || []).find((x) => x.type === 'prepaid');
-    if (me.json && mem) await api(ap, 'POST', `/api/v1/businesses/${bid}/bills`, { customer_id: me.json.customer.id, lines: [{ product_id: mem.id }, { product_id: pre.id }], payments: [{ mode: 'upi', amount_paise: mem.price_paise + pre.price_paise }] });
+    const plist = Array.isArray(prods.json) ? prods.json : []; const mem = plist.find((x) => x.type === 'membership'), pre = plist.find((x) => x.type === 'prepaid');
+    if (me.json && mem && pre) await api(ap, 'POST', `/api/v1/businesses/${bid}/bills`, { customer_id: me.json.customer.id, lines: [{ product_id: mem.id }, { product_id: pre.id }], payments: [{ mode: 'upi', amount_paise: mem.price_paise + pre.price_paise }] });
     await adminCtx.close();
   }
   await member.close();

@@ -4,7 +4,7 @@ import { icon, spriteFor } from '../shared/icons.ts';
 import { jsonLd } from '../shared/seo.ts';
 import type { PageData, Rendered } from '../types.ts';
 
-const NAV: [string, string, string, string][] = [['home', 'Home', 'house', '/'], ['appointments', 'Appointments', 'calendar-days', '/appointments'], ['services', 'Services', 'layout-grid', '/services'], ['profile', 'Profile', 'user-round', '/profile']];
+const NAV: [string, string, string, string][] = [['home', 'Home', 'house', '/'], ['appointments', 'Appointments', 'calendar-days', '/appointments'], ['services', 'Services', 'compass', '/services'], ['profile', 'Profile', 'user-round', '/profile']];
 
 function topbar(p: PageData, r: Rendered) {
   const lg = p.d.splash?.logo_url ?? p.b.profile?.logo_url;
