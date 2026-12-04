@@ -165,6 +165,7 @@ Two design decisions follow from this table:
 **A. Salon setup (agency does this during onboarding)**
 - Salon profile: name, logo, address, hours, contact, Google review link, Instagram link.
 - Service menu: category, name, price, typical duration, revisit interval (e.g. haircut 30–45 days).
+  Full pricing rules in **H** below.
 - Staff list with simple commission % (per stylist, optionally per service category).
 - Loyalty rule: **one** simple rule chosen by owner (e.g. X% of bill as points, or every Nth visit a reward).
 - Import existing customers from Excel/CSV/phone contacts. **This is a launch feature** — nobody will
@@ -216,6 +217,59 @@ Two design decisions follow from this table:
 
 **F. Owner dashboard** — see section 6.
 
+**H. Service-wise pricing**
+Salon prices are rarely one number per service. Each service can have:
+- **Base price** (e.g. Haircut ₹300).
+- **Variants**, each with its own price and duration — set per service, only the ones that apply:
+  - by hair length / type (short, medium, long, extra long) — colour, spa, smoothening, keratin;
+  - by stylist level (junior, senior, creative director / celebrity artist);
+  - by gender for unisex salons (men's haircut vs women's haircut);
+  - by package tier (bridal: basic / premium / HD / airbrush).
+- **"Starting from" price** for services whose final price is decided after consultation (e.g. hair
+  colour from ₹1,500); receptionist enters the final price at billing within an allowed range.
+- **Add-ons** (e.g. head massage +₹150 with hair spa).
+- **Member price** per service (see I) — a fixed member price or a % off.
+- **GST**: prices entered tax-inclusive or tax-exclusive, per the salon's GST switch.
+- Later (no change to the design needed): different prices per branch, weekday/off-peak prices.
+
+At billing the receptionist picks service → variant (only if the service has variants) → stylist; the
+right price fills in automatically. Manual price change only within the allowed range or with a discount
+reason.
+
+**I. Prepaid, packages and memberships (what the salon sells to its own customers)**
+Three simple products, all configured by the agency/owner per salon, all optional (switches):
+
+| Product | Example | How it works |
+|---|---|---|
+| **Prepaid card (wallet)** | Pay ₹5,000, get ₹6,000 credit, valid 12 months | Balance used as a payment mode at billing, partly or fully. Top-ups allowed. |
+| **Service package** | 6 haircuts for ₹1,200; 4-session facial course; bridal package (makeup + hair + draping + pre-bridal) | Sessions per service tracked; each visit uses one; bill shows ₹0 for that service and "4 of 6 left". |
+| **Membership** | ₹999/year: 20% off all hair services, member price on facials, 1 free head massage a month | Gives member prices/discounts (per service or per category) and free monthly benefits while active. |
+
+Rules (set once per salon):
+- Validity / expiry for each product; who can use it — the customer only, or **family members** linked
+  to the account (common in Indian households).
+- Whether member discount combines with offers, and whether loyalty points are earned on prepaid
+  redemptions — simple on/off switches, so bills are never ambiguous.
+- Refund, transfer, extension of validity, or manual balance correction: **owner approval only**,
+  always in the audit log.
+
+At the counter:
+- Phone lookup shows a badge: **"Member · ₹2,350 balance · 3 haircuts left · expires 12 Mar"**.
+- Billing applies prices in a fixed order: variant price → member price/discount → offer → package
+  session → loyalty points → payment (prepaid balance, then cash/UPI/card for the rest).
+- WhatsApp bill shows what was used and what is left.
+- Selling a prepaid card, package or membership is itself a bill (counted as a sale on that day).
+
+Automatic messages (as message requests to the WhatsApp system):
+- Purchase confirmation with balance/sessions.
+- Low balance, sessions unused for a long time ("You still have 3 haircuts left — book now") — a strong
+  retention nudge.
+- Expiry reminder 15 and 3 days before; membership renewal reminder.
+
+Built on the platform's **ledger** (every credit, use, expiry, refund is a ledger entry), the same one used
+for loyalty points — so the balance is always explainable line by line, and bakery/café plans (coffee
+pass, cake club) reuse it later.
+
 **G. Agency console (internal, minimal)**
 - List of salons with health: bills today/this week, % bills with phone number, messages failed.
 - Edit salon profile, menu, templates, plan.
@@ -229,7 +283,6 @@ Two design decisions follow from this table:
 | Customer real-time slot booking engine | Needs accurate durations and stylist availability; salons don't maintain them yet. Booking *requests* confirmed by reception give 90% of the value |
 | Stylist app, attendance, leave, shifts | Not why salons buy; stylists won't use it daily |
 | Walk-in digital queue | Useful only for high-volume salons; add per demand |
-| Memberships / prepaid packages | Common in India, but need balance tracking and refunds — first follow-up after MVP |
 | Referral engine | Phase 2; loyalty card and NFC page are where it will live |
 | Inventory | Not core to the growth promise |
 | AI owner assistant, AI campaign generation | Only valuable once months of clean data exist |
@@ -263,6 +316,11 @@ Mobile-first, five sections. Every number taps through to the list behind it.
 - Due for revisit this week; inactive 60 / 90 days (with their past spend).
 - Birthdays this week.
 - Top customers by spend.
+
+- Prepaid, packages, memberships: sold this month, **outstanding balance owed to customers** (prepaid
+  credit and unused sessions), active members, expiring in the next 30 days.
+- Two separate figures: **money collected** (includes prepaid sales) and **service revenue** (services
+  actually delivered) — so a month with large prepaid sales doesn't look better than it is.
 
 **4. Feedback**
 - Open complaints / low ratings, resolved, average time to resolve.
@@ -361,7 +419,7 @@ customers returned after reminders, owner opens summary daily.
 
 ## 11. After the MVP (in order)
 
-1. Memberships / prepaid packages; offline billing.
+1. Offline billing.
 2. Referral programme (inside loyalty card + tap page).
 3. Real-time online slot booking; walk-in queue.
 4. Stylist earnings view; content inbox for Instagram photos.
@@ -375,9 +433,10 @@ customers returned after reminders, owner opens summary daily.
 Answered: NFC/QR (designed in platform plan §7), branded app & hosting, chatbot (external), salon types
 (all), language (English), GST (switch).
 
-Prepaid packages / memberships (what a salon sells to its own customers, e.g. "pay ₹5,000 now, get
-₹6,000 of services" or "6 haircuts for ₹1,200"): **not in the MVP**. Added later on top of the loyalty
-ledger when a client asks for it.
+Prepaid, packages, memberships and service-wise pricing: **in the MVP** (section 5.1 H and I).
+
+To confirm with each salon's accountant: how GST applies to prepaid cards and packages (at sale or at
+use). The app supports both via a setting.
 
 WhatsApp decided: Mode A (VectorScale shared number, business name in every message) or Mode B (client's
 own number via ChatSync coexistence + custom chatbot + catalogue). See platform plan §6.

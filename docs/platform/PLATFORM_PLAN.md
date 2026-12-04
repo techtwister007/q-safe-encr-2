@@ -26,7 +26,8 @@ thin "vertical pack" per business type. Salons are the first pack.
    ┌──────────────────────────────────┴───────────────────────────────────┐
    │                         SHARED CORE (one codebase, one database)      │
    │  Businesses · Users/Roles · Customers · Catalogue · Bookings · Orders │
-   │  Payments · Loyalty · Reviews/Feedback · Campaigns · Messaging        │
+   │  Payments · Ledger (loyalty, prepaid, packages, memberships) · Reviews │
+   │  Pricing rules (variants, member prices) · Campaigns · Messaging      │
    │  Smart links (QR/NFC) · Sites & Themes · Analytics · Events ·        │
    │  Automations · Feature flags · Audit log · Billing of clients        │
    └──────┬────────────┬─────────────┬─────────────┬───────────────┬──────┘
