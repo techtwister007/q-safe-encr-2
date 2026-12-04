@@ -21,7 +21,7 @@ export async function requestApproval(ctx: Ctx, input: { business_id?: string | 
     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
     [agencyId, input.business_id ?? null, input.type, input.summary, JSON.stringify(input.payload ?? {}), input.approver_level ?? 'owner',
       JSON.stringify({ type: ctx.actor.type, id: ctx.actor.id, name: actorLabel(ctx.actor) })]);
-  await emit(ctx, input.business_id ?? null, 'approval.requested', row.id, { type: input.type, summary: input.summary });
+  await emit(ctx, input.business_id ?? null, 'approval.requested', row.id, { type: input.type, summary: input.summary }, agencyId);
   await audit(ctx, { business_id: input.business_id ?? null, agency_id: agencyId, action: 'approval.request', entity: 'approval', entity_id: row.id, after: { type: input.type, summary: input.summary } });
   return row;
 }
@@ -54,7 +54,7 @@ export async function decideApproval(ctx: Ctx, id: string, decision: 'approve' |
     if (fn) await fn(ctx, a.payload, a);
     await q(ctx, `UPDATE approvals SET status = 'rejected', decided_by = $2, decided_at = $3 WHERE id = $1`, [id, decidedBy, ctx.now]);
     await audit(ctx, { business_id: a.business_id, agency_id: a.agency_id, action: 'approval.reject', entity: 'approval', entity_id: id, reason: note });
-    await emit(ctx, a.business_id, 'approval.rejected', id, { type: a.type });
+    await emit(ctx, a.business_id, 'approval.rejected', id, { type: a.type }, a.agency_id);
     return { ...a, status: 'rejected' };
   }
   const exec = executors.get(a.type);
@@ -67,6 +67,6 @@ export async function decideApproval(ctx: Ctx, id: string, decision: 'approve' |
   }
   await q(ctx, `UPDATE approvals SET status = $2, decided_by = $3, decided_at = $4, result = $5 WHERE id = $1`, [id, status, decidedBy, ctx.now, JSON.stringify(result ?? null)]);
   await audit(ctx, { business_id: a.business_id, agency_id: a.agency_id, action: 'approval.approve', entity: 'approval', entity_id: id, reason: note });
-  await emit(ctx, a.business_id, 'approval.approved', id, { type: a.type });
+  await emit(ctx, a.business_id, 'approval.approved', id, { type: a.type }, a.agency_id);
   return { ...a, status, result };
 }

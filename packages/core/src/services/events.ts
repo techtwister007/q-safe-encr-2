@@ -1,8 +1,8 @@
 import { actorLabel, one, q, type Ctx } from '../context.ts';
 
 /** Record a domain event and queue webhook deliveries for subscribed endpoints. */
-export async function emit(ctx: Ctx, businessId: string | null, type: string, entityId: string | null, payload: Record<string, unknown> = {}) {
-  let agencyId: string | null = null;
+export async function emit(ctx: Ctx, businessId: string | null, type: string, entityId: string | null, payload: Record<string, unknown> = {}, agencyIdHint: string | null = null) {
+  let agencyId: string | null = agencyIdHint;
   if (businessId) agencyId = (await one<{ agency_id: string }>(ctx, 'SELECT agency_id FROM businesses WHERE id = $1', [businessId]))?.agency_id ?? null;
   const ev = await one<{ id: number; created_at: string }>(ctx,
     `INSERT INTO events (business_id, agency_id, type, entity_id, payload, actor, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, created_at`,
