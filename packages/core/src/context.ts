@@ -38,8 +38,9 @@ export const SYSTEM: Actor = {
   type: 'system', id: null, name: 'system', platform: true, agencyIds: [], businessIds: [], perms: {}, agencyPerms: {}, roles: {},
 };
 
-export function publicActor(businessId: string): Actor {
-  return { type: 'public', id: null, name: 'public', platform: false, agencyIds: [], businessIds: [businessId], perms: { [businessId]: [] }, agencyPerms: {}, roles: {} };
+/** Anonymous visitor of one business's public pages. `perms` lets a specific public form do exactly one thing (e.g. a booking request). */
+export function publicActor(businessId: string, perms: Permission[] = []): Actor {
+  return { type: 'public', id: null, name: 'public', platform: false, agencyIds: [], businessIds: [businessId], perms: { [businessId]: perms }, agencyPerms: {}, roles: {} };
 }
 
 export function actorLabel(a: Actor): string {

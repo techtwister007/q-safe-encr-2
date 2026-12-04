@@ -183,7 +183,7 @@ export async function publicSiteData(ctx: Ctx, businessId: string, opts: { previ
   const f = await flags(ctx, businessId);
   const cats = await q(ctx, `SELECT id, name, kind FROM catalogue_categories WHERE business_id = $1 ORDER BY sort, name`, [businessId]);
   const items = await q(ctx, `SELECT id, category_id, name, description, kind, price_type, price_paise, min_price_paise, max_price_paise, duration_min FROM catalogue_items WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
-  const variants = await q(ctx, `SELECT item_id, name, price_paise FROM item_variants WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
+  const variants = await q(ctx, `SELECT id, item_id, name, price_paise FROM item_variants WHERE business_id = $1 AND active ORDER BY sort, name`, [businessId]);
   const menu = cats.map((c: any) => ({ ...c, items: items.filter((i: any) => i.category_id === c.id).map((i: any) => ({ ...i, variants: variants.filter((v: any) => v.item_id === i.id) })) })).filter((c: any) => c.items.length);
   const other = items.filter((i: any) => !i.category_id || !cats.some((c: any) => c.id === i.category_id));
   if (other.length) menu.push({ id: null, name: 'Other', kind: 'service', items: other.map((i: any) => ({ ...i, variants: variants.filter((v: any) => v.item_id === i.id) })) });
