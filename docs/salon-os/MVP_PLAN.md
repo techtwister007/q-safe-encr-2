@@ -211,7 +211,9 @@ Two design decisions follow from this table:
 - API for the bot: read menu/prices/hours/offers; create customer, booking request, lead.
 - Webhooks to the bot: booking confirmed, bill created (if the bot sends messages).
 - Enquiries that don't become bookings appear as leads in the follow-up list (with source).
-- App messages (bills, reminders, wishes) go out through the same WhatsApp number/provider as the bot.
+- App messages (bills, reminders, wishes) go out through the platform messaging layer: Mode A from
+  VectorScale's shared number with the salon's name in the message, Mode B from the salon's own number
+  via ChatSync (same number as the bot).
 
 **F. Owner dashboard** — see section 6.
 
@@ -375,6 +377,7 @@ Answered: NFC/QR (designed in platform plan §7), branded app & hosting, chatbot
 (all), language (English), GST (switch).
 
 Still open:
-1. Which WhatsApp provider/tool the chatbot uses (app messages must go through the same number).
-2. Basic plan: messages from the client's own number or a shared VectorScale number?
-3. How common are prepaid packages / memberships with your clients? (Decides whether they move into MVP.)
+1. How common are prepaid packages / memberships with your clients? (Decides whether they move into MVP.)
+
+WhatsApp decided: Mode A (VectorScale shared number, business name in every message) or Mode B (client's
+own number via ChatSync coexistence + custom chatbot + catalogue). See platform plan §6.

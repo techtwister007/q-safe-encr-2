@@ -127,7 +127,7 @@ Site = Template  +  Theme  +  Page layout (sections)  +  Content  +  Overrides  
 
 ### 3.3 Addresses and domains
 
-- Default: **path** on the agency domain — e.g. `vectorscale.in/glamour-studio` (sub-pages
+- Default: **path** on the agency domain `vectorscale.in` — e.g. `vectorscale.in/glamour-studio` (sub-pages
   `/glamour-studio/book`, `/glamour-studio/t/…` for tap pages).
 - Optional: move to the client's own domain (`glamourstudio.in`) from the Control Centre. The platform
   handles DNS verification and automatic HTTPS; the old path **permanently redirects (301)** to the new
@@ -223,17 +223,75 @@ how the platform works.
 
 ---
 
-## 6. Messaging and your WhatsApp chatbot
+## 6. WhatsApp: two modes, one messaging layer
 
-- The chatbot is **built by you on each client's WhatsApp number** — the platform does not build it.
-- The platform provides what the chatbot needs: API to read catalogue/prices/hours/offers, create
-  customers, booking requests and leads, and webhooks when bookings are confirmed.
-- **Point to decide:** a WhatsApp number is connected to one platform at a time. The app's automatic
-  messages (bills, reminders, review requests, birthday wishes) should come from the **same client number**
-  as the chatbot. So the platform's messaging layer must send through **whichever WhatsApp provider
-  your chatbot uses**, via an adapter. Tell me which provider/tool the chatbot is built on.
-- Consent and opt-out recorded centrally, honoured by both the chatbot and the app.
-- Message usage metered per business (cost control and plan quotas).
+### 6.1 The two modes (VectorScale's decision)
+
+| | Mode A — Shared (client's number not connected) | Mode B — Own number (client opts in) |
+|---|---|---|
+| Sending number | VectorScale's own WhatsApp Business number | Client's own business number, via **ChatSync coexistence** (owner keeps using the WhatsApp Business app on their phone) |
+| Messages | Transactional + promotional sent **on the client's behalf**, business name inside every template ("Glamour Studio: your bill of ₹850…") | Same messages, from the client's own number |
+| Chatbot | None (replies handled by routing, see 6.3) | Dedicated chatbot — **custom logic built by VectorScale**, not part of this platform |
+| Catalogue | Not available | WhatsApp catalogue hosted, synced from the platform catalogue |
+
+The platform treats each mode as a **channel configuration per business**. Switching a client from A to B
+is a setting change, not new code.
+
+### 6.2 How the pieces connect
+
+```
+           Customer's WhatsApp
+                  │
+             Meta Cloud API
+                  │
+   ┌──────────────┴──────────────┐
+   │  ChatSync (Mode B numbers)  │   Provider for VectorScale's shared number (Mode A)
+   └──────────────┬──────────────┘                     │
+                  ▼                                     ▼
+        ┌─────────────────────────────────────────────────────┐
+        │  Platform messaging layer                            │
+        │  • receives inbound webhooks first                   │
+        │  • records opt-in / STOP / opt-out centrally         │
+        │  • logs every message against business + customer    │
+        │  • sends bills, reminders, wishes, campaigns          │
+        │  • metering per business (cost + quotas)              │
+        └───────────────┬─────────────────────────────────────┘
+                        │ forwards inbound (Mode B)
+                        ▼
+              Your custom chatbot program
+              (uses platform API/MCP: menu, prices, hours,
+               create customer / booking request / lead,
+               send reply through the messaging layer)
+```
+
+Recommendation: let **inbound messages hit the platform first**, then forward to your chatbot. That way
+opt-outs, message history and lead tracking stay in one place no matter what the bot does. If ChatSync
+can only send webhooks to one URL, that URL should be the platform's.
+
+**To verify with ChatSync before building:** API for sending template and session messages, webhook
+forwarding of inbound messages and delivery/read statuses, catalogue API access under coexistence, and
+any coexistence limits (throughput, message types). The adapter is written against what they actually
+offer.
+
+### 6.3 Rules specific to Mode A (shared number)
+
+- **Business name in every template**, and messages start with it so the customer knows who is writing.
+- **Replies routing:** a reply to the shared number is assigned to the business that last messaged that
+  customer. If the customer deals with several VectorScale businesses and it's unclear, an automatic
+  reply asks which one. Routed replies appear in that business's follow-up list.
+- **Opt-out per business:** "STOP" stops messages from that business; a separate "STOP ALL" stops the
+  shared number entirely.
+- **Shared reputation risk:** Meta rates the number's quality. One business sending spammy promotions
+  can lower it for everyone. Protect it with: per-business daily caps on promotional messages, campaigns
+  approved by the agency, and the option to run separate shared numbers per vertical later.
+- **Consent wording** at the counter covers messages "from <Business> via VectorScale".
+
+### 6.4 Both modes
+
+- Message templates are managed centrally (per vertical, per business overrides) and pre-approved with Meta.
+- Every link in a message uses the business's site address (`vectorscale.in/<slug>` or their domain),
+  not the short domain — full branded links look more trustworthy in WhatsApp.
+- Costs are metered per business so plans can include a monthly message quota.
 
 ---
 
@@ -258,6 +316,11 @@ how the platform works.
 | Basic / feature phone | Receptionist taps **"Send link"** on the customer's profile → link sent on WhatsApp (or SMS later; SMS in India needs DLT registration) |
 
 ### 7.3 Smart links (the backbone)
+
+- **Short domain:** a separate short `.in` domain used **only for printed QR/NFC/short links**, so the
+  printed code is short enough to type. Candidates, in order of preference (check availability before
+  buying): `vscl.in`, `vsgo.in`, `vscale.in`. Example printed link: `vscl.in/g7k2`. Messages and websites
+  use `vectorscale.in`; the short domain only redirects.
 
 - Every QR/NFC/short link points to a **VectorScale smart link** — unique per physical item
   (`/t/<code>`), mapped to business + placement (counter, chair 3, table 5).
@@ -347,14 +410,38 @@ Configurable buttons per business and per placement (flags):
 
 ---
 
-## 11. Build order
+## 11. Which business type comes second
+
+Estimated by how much of the core it reuses, how much it gains from retention (where VectorScale's value
+is), how hard it is to win against existing software, and data risk:
+
+| Vertical | Core reuse (est.) | Retention value | Competition / switching | Data risk | Verdict |
+|---|---|---|---|---|---|
+| **Bakery** | ~85% | High: birthdays/anniversaries every year, festive orders | Low — most use paper or basic billing | Low | **2nd** |
+| **Clinic** (dental, skin, physio, small practices) | ~80% | High: follow-ups, recalls, treatment courses | Medium — some use practice software | **High** (health data) | 3rd, without clinical records at first |
+| **Café** | ~70% | Medium: frequent visits, loyalty/coffee passes | Medium–High — POS systems common | Low | 4th, integrate with existing POS |
+| **Restaurant** | ~55% | Medium | **High** — established POS, delivery-app integrations, kitchen tickets, inventory | Low | Last; offer growth layer on top of their POS rather than replacing it |
+
+Why **bakery second:** it reuses almost everything built for salons — catalogue, bills, loyalty,
+**advance payments** (already built for bridal bookings → cake pre-orders with pickup date), booking
+requests (→ pre-orders), birthday reminders (→ "Riya's birthday is in 10 days — order her cake"). The
+new pieces are small: pre-order with pickup/delivery date, custom cake notes and photo, and an
+occasions calendar per customer. It also proves the core is truly generic.
+
+Why **restaurants last:** replacing their billing means competing with entrenched restaurant POS products
+and delivery-app integrations. The better offer for restaurants is the growth layer (reviews, loyalty,
+WhatsApp, website, tap pages, dashboard) connected to the POS they already use.
+
+These estimates are judgement, not measured. Your actual client count per vertical should override them:
+if you already have 15 cafés and 2 bakeries, do cafés second.
+
+## 12. Build order
 
 1. **Core platform foundations** (generic names, multi-tenant, flags, events, audit, API, smart links,
-   messaging adapter, site renderer + themes + templates).
+   messaging layer with Mode A / Mode B channels, site renderer + themes + templates).
 2. **Salon pack MVP** on top (see `docs/salon-os/MVP_PLAN.md`) — pilot with 2–3 salons.
 3. **Control Centre + MCP** good enough for the agency/AI agents to onboard and run salons.
-4. Second vertical (suggest **café/restaurant or bakery**, whichever has the most paying clients) —
-   proves the core is truly reusable.
+4. **Bakery pack** (unless client numbers say otherwise) — proves the core is reusable.
 5. Spin-off groundwork only where cheap (taxonomy, consent, ledger-based loyalty).
 
 Open-source note: Pronto/Openfront are single-business salon apps. For a multi-vertical, multi-tenant
@@ -362,12 +449,13 @@ platform they are useful **references** (booking, POS flows), not foundations. T
 mature building blocks (managed PostgreSQL with row-level security, auth, storage, a headless CMS/page
 builder, payment gateway SDKs) can be used underneath. Stack choice to be finalised before coding.
 
----
+## 13. Open questions
 
-## 12. Open questions
+Answered: chatbot provider (ChatSync coexistence, custom bot logic), WhatsApp modes (A shared / B own
+number), main domain (`vectorscale.in`), short domain (proposed above), second vertical (bakery,
+estimated).
 
-1. Which WhatsApp provider/tool is your chatbot built on? (The app must send through the same number.)
-2. Agency domain for path hosting — `vectorscale.in`? Short-link domain for QR/NFC?
-3. Which vertical is second — by number of current clients?
-4. Do Basic clients get messages from their own number too, or from a shared VectorScale number?
-5. Footer wording preference: "Crafted by VectorScale" vs "Made with ♥ by VectorScale".
+Still open:
+1. ChatSync's API capabilities (section 6.2 checklist) — can you share their API docs?
+2. Footer wording preference: "Crafted by VectorScale" vs "Made with ♥ by VectorScale".
+3. Your current client count per vertical, to confirm the second-vertical choice.
