@@ -23,6 +23,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function settle(page) {
   await page.waitForFunction(() => !document.querySelector('#m .skel') && !document.querySelector('.splash.on, .splash:not([hidden]):not(.out)'), null, { timeout: 12000 }).catch(() => {});
   await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
+  // lazy images below the fold would be blank in a full-page screenshot: load them all first
+  await page.evaluate(async () => { document.querySelectorAll('img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }); await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 5000); })))); }).catch(() => {});
   await sleep(550);
 }
 /** One step of the journey. prepare(page) must leave the page showing the step. */
