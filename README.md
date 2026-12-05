@@ -10,7 +10,7 @@ VectorScale OS is the operating system behind VectorScale's subscription service
 - the VectorScale Control Centre;
 - an API and MCP server for AI agents.
 
-The full feature list is in `docs/FINAL_SPEC.md` and the screen-by-screen UX is in `docs/UX_SPEC.md`. What to collect from a new salon is in `docs/SALON_ONBOARDING.md`.
+**Start with `docs/PROJECT_CONTEXT.md`** (intent, ethos, architecture, status). The full feature list is in `docs/FINAL_SPEC.md` and the screen-by-screen UX is in `docs/UX_SPEC.md`. What to collect from a new salon is in `docs/SALON_ONBOARDING.md`.
 
 > The encryption demo files in the repository root (`app.py`, `index.html`, `list.txt`, `req.txt`) belong to the older project and are not part of this app.
 
