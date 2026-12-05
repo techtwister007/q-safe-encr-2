@@ -120,7 +120,7 @@ async function bookSheet(c0) {
 /* ================= Bill ================= */
 async function openBill(c, booking) {
   const [menu, staff, products, frequent] = await Promise.all([menuData(), staffData(), api('GET', B('/products')).catch(() => []), api('GET', B('/items/frequent')).catch(() => [])]);
-  let lines = []; if (booking) lines = (await api('GET', B('/bookings/' + booking.id + '/bill-draft'))).lines;
+  let lines = []; if (booking) { const all = flatItems(menu); lines = (await api('GET', B('/bookings/' + booking.id + '/bill-draft'))).lines.map((l) => ({ ...l, price_type: l.price_type || all.find((i) => i.id === l.item_id)?.price_type })); }
   let lastMode = 'cash'; try { lastMode = localStorage.vsPayMode || 'cash'; } catch { /* ignore */ }
   BILL = { customer: c, lines, payments: [], mode: lastMode, split: false, later: false, discount: null, offer_code: '', redeem_points: 0, booking_id: booking?.id || null, menu, staff, products, frequent, cat: 'all', total: 0, pv: null };
   BILL.sheet = sheet('Bill', '<div id="bl"></div>', { onClose: () => { BILL = null; } });
@@ -165,7 +165,7 @@ function drawLines() {
   const b = BILL, el = $('#bl-lines'); if (!el) return;
   if (!b.lines.length) { el.innerHTML = empty('receipt', 'Nothing on the bill yet', 'Tap a service above to add it.'); $('#save').disabled = true; $('#bl-total').textContent = rs(0); $('#bl-pay').innerHTML = ''; return; }
   el.innerHTML = b.lines.map((l, i) => '<div class="bill-line"><div><div class="t" style="font-weight:600">' + h(l.label || l.name || '') + '</div>' + (l.product_id ? '' : '<select data-st="' + i + '" aria-label="Stylist for ' + h(l.label || '') + '"><option value="">Stylist…</option>' + b.staff.map((s) => '<option value="' + s.id + '"' + (s.id === l.staff_id ? ' selected' : '') + '>' + h(s.name) + '</option>').join('') + '</select>') + '</div>'
-    + '<div style="text-align:right"><div class="money" data-lp="' + i + '"></div><button class="ghost sm" data-rm="' + i + '" aria-label="Remove ' + h(l.label || '') + '">' + ic('trash-2') + 'Remove</button></div>' + (l.price_type === 'from' ? '<div class="field" style="grid-column:1/-1;margin:0"><label for="pr' + i + '">Final price (₹)</label><input id="pr' + i + '" data-pr="' + i + '" type="number" inputmode="decimal" value="' + (l.price_paise ? l.price_paise / 100 : '') + '"></div>' : '') + '</div>').join('') + '<div id="bl-pv"></div>';
+    + '<div style="text-align:right"><div class="money" data-lp="' + i + '"></div><button class="ghost sm" data-rm="' + i + '" aria-label="Remove ' + h(l.label || '') + '">' + ic('trash-2') + 'Remove</button></div>' + (l.price_type === 'from' ? '<div class="field" style="grid-column:1/-1;margin:0"><label for="pr' + i + '">Final price (₹), this service is priced "from"</label><input id="pr' + i + '" data-pr="' + i + '" type="number" inputmode="decimal" value="' + (l.price_paise ? l.price_paise / 100 : '') + '"></div>' : '') + '</div>').join('') + '<div id="bl-pv"></div>';
   $$('[data-st]', el).forEach((x) => x.onchange = () => { b.lines[x.dataset.st].staff_id = x.value || null; preview(); });
   $$('[data-pr]', el).forEach((x) => x.onchange = () => { b.lines[x.dataset.pr].price_paise = Math.round(Number(x.value) * 100); preview(); });
   $$('[data-rm]', el).forEach((x) => x.onclick = () => { b.lines.splice(Number(x.dataset.rm), 1); drawLines(); });
