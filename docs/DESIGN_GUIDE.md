@@ -123,3 +123,26 @@ not copied.
 - [ ] Buttons are verbs; icons are Lucide; no emojis; ₹ never $
 - [ ] Contrast passes in the default palette and a custom one (try yellow)
 - [ ] Respects reduced motion; focus ring visible; tap targets ≥ 44 px
+
+## 7. Staff app map
+
+| Role | Phone bottom bar | More / rail |
+|---|---|---|
+| Receptionist | Counter, Calendar, Inbox, Close day, Customers | – |
+| Owner | Today, Counter, Calendar, Inbox, More | Insights, Customers, Growth, Close day, Settings, Website, Customer app |
+| Agency | All clients, Today, Counter, Calendar, More | the owner screens for the salon you open |
+
+Jobs and where they start:
+
+- *Make a bill*: Counter → Walk-in bill, or find the customer → Start bill. Pick services, stylist, how they pay, Save.
+- *Book someone*: Counter or Calendar → Book. Several services at once are fine.
+- *Customer arrived*: Counter ("Today at the salon") or Calendar → Arrived → Bill.
+- *Close the day*: Close day → count the cash → Close. The owner gets the summary.
+- *Approve a discount or campaign*: Today (owner) shows what is waiting, with Approve / Reject.
+- *Change many salons*: All clients → tick salons → Change selected salons → Preview → Apply (roll back from the list).
+
+The staff app takes its colours from the salon's own customer app (Blush or Orchid, including custom colours). A person can
+override that on their device under Settings → My screen. It uses the same palette engine, so every pairing stays readable.
+
+Checks: `npm run visual:staff` (all roles, 5 sizes, default / yellow / Orchid palettes, layout + axe) and
+`node scripts/flow-staff.cjs` (bill, book, close the day, settings, campaigns, bulk change on phone and desktop).

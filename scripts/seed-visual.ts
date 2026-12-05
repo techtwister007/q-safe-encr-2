@@ -3,7 +3,7 @@
  * one with almost no data (no photos, offers, staff, hours or address).
  *   npx tsx scripts/seed-visual.ts
  */
-import { withTx, SYSTEM, q, closePools, createBusiness, upsertCategory, upsertItem, upsertStaff, setSiteTemplate, publishSite, updateSiteDraft, upsertOffer } from '../packages/core/src/index.ts';
+import { withTx, SYSTEM, q, closePools, createBusiness, addBusinessMember, upsertCategory, upsertItem, upsertStaff, setSiteTemplate, publishSite, updateSiteDraft, upsertOffer } from '../packages/core/src/index.ts';
 
 const agency = (await withTx(SYSTEM, (ctx) => q(ctx, `SELECT id FROM agencies WHERE slug = 'vectorscale'`)))[0];
 if (!agency) { console.error('Run npm run seed first'); process.exit(1); }
@@ -31,6 +31,11 @@ if (!await exists('bare-studio')) await withTx(SYSTEM, async (ctx) => {
   await upsertItem(ctx, b.id, { category_id: c.id, name: 'Haircut', price_paise: 30000, duration_min: 30 });
   await setSiteTemplate(ctx, b.id, 'salon-blush');
   await publishSite(ctx, b.id, 'Visual test');
+});
+await withTx(SYSTEM, async (ctx) => {
+  const b = await q(ctx, "SELECT id FROM businesses WHERE slug = 'bare-studio'");
+  const u = await q(ctx, "SELECT id FROM users WHERE email = 'bare@example.in'");
+  if (b[0] && !u[0]) await addBusinessMember(ctx, b[0].id, { email: 'bare@example.in', name: 'Bare Owner', password: 'bare1234', role: 'owner' });
 });
 await closePools();
 console.log('visual salons ready: long-content-salon, bare-studio');

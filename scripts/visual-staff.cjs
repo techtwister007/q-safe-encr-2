@@ -14,9 +14,10 @@ const only = arg('only', '') ? arg('only').split(',') : null;
 const ROLES = {
   owner: { email: 'owner@glamour.in', password: 'owner1234', screens: ['today', 'counter', 'calendar', 'inbox', 'insights', 'customers', 'growth', 'closing', 'settings', 'settings?s=team', 'settings?s=cards', 'settings?s=rules', 'settings?s=look', 'site', 'look'] },
   reception: { email: 'desk@glamour.in', password: 'desk1234', screens: ['counter', 'calendar', 'inbox', 'closing', 'customers'] },
+  empty: { email: 'bare@example.in', password: 'bare1234', screens: ['today', 'counter', 'calendar', 'inbox', 'insights', 'customers', 'growth', 'closing', 'settings', 'settings?s=services', 'settings?s=team', 'settings?s=cards', 'site'] },
   agency: { email: 'admin@vectorscale.in', password: 'admin1234', screens: ['clients', 'clients?f=alerts', 'today', 'look'] },
 };
-const roles = arg('roles', 'owner,reception,agency').split(',');
+const roles = arg('roles', 'owner,reception,agency,empty').split(',');
 const axeSrc = fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8');
 const PAL = { 'pal-yellow': { look: 'blush', colors: { primary: '#F2C230', accent: '#8A5A00' }, match: false }, orchid: { look: 'orchid', colors: {}, match: false } };
 
