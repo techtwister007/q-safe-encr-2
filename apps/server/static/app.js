@@ -166,10 +166,12 @@
     $('[data-send]', lf).addEventListener('click', function () { sendCode(this); });
     var resend = $('[data-resend]', lf); if (resend) resend.addEventListener('click', function () { sendCode(this); });
     var back = $('[data-back]', lf); if (back) back.addEventListener('click', function () { show(step1); });
+    /* the sign-up tab and the first-time step both have a name and a birthday field: take whichever one was filled in */
+    var val = function (n) { var v = ''; $$('[name=' + n + ']', lf).forEach(function (i) { if (!v && i.value.trim()) v = i.value.trim(); }); return v; };
     var verify = function (btn) {
       var code = $('[name=code]', lf).value.trim(); if (code.length < 6) { showError(err, 'Enter the 6-digit code'); return; }
       var body = { phone: phone, code: code };
-      var nm = $('[name=name]', lf).value.trim(); if (nm) body.name = nm; var bd = $('[name=birthday]', lf).value; if (bd) body.birthday = bd; body.consent = $('[name=consent]', lf).checked;
+      var nm = val('name'); if (nm) body.name = nm; var bd = val('birthday'); if (bd) body.birthday = bd; body.consent = $$('[name=consent]', lf).some(function (c) { return c.checked; });
       busy(btn, true);
       api('POST', '/auth/verify-otp', body).then(function (r) {
         if (r.needs_profile) { needName = true; show(step3); return; }
@@ -177,7 +179,7 @@
       }).catch(function (e) { showError(err, e.message); }).then(function () { busy(btn, false); });
     };
     $('[data-verify]', lf).addEventListener('click', function () { verify(this); });
-    var fin = $('[data-finish]', lf); if (fin) fin.addEventListener('click', function () { if (!$('[name=name]', lf).value.trim()) { showError(err, 'Please tell us your name'); return; } verify(this); });
+    var fin = $('[data-finish]', lf); if (fin) fin.addEventListener('click', function () { if (!val('name')) { showError(err, 'Please tell us your name'); return; } verify(this); });
     lf.addEventListener('submit', function (e) { e.preventDefault(); var vis = [step1, step2, step3].filter(function (x) { return x && !x.hidden; })[0]; var b = vis && $('button.btn', vis); if (b) b.click(); });
     if (mode === 'signup') $('[data-signup-fields]').hidden = false;
   }
