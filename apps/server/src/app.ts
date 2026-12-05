@@ -76,6 +76,12 @@ export function createApp() {
     const b = await core.withTx(core.SYSTEM, (ctx) => core.businessForHost(ctx, domain));
     return b ? c.text('ok') : c.text('unknown domain', 404);
   });
+  // a link with a trailing slash (https://salon.example/glamour-studio/) opens the same page
+  app.use('*', async (c, next) => {
+    const u = new URL(c.req.url);
+    if (c.req.method === 'GET' && u.pathname.length > 1 && u.pathname.endsWith('/') && !u.pathname.startsWith('/api/')) return c.redirect(u.pathname.replace(/\/+$/, '') + u.search, 301);
+    return next();
+  });
   app.use('*', async (c, next) => {
     const host = (c.req.header('host') ?? '').toLowerCase().split(':')[0];
     if (!host || mainHosts.has(host) || customHostRequests.has(c.req.raw) || /^\/(api|media|t|app|static|internal)(\/|$)/.test(c.req.path)) return next();

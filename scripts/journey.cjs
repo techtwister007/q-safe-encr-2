@@ -25,7 +25,7 @@ async function settle(page) {
   await page.evaluate(() => document.fonts && document.fonts.ready).catch(() => {});
   // lazy images below the fold would be blank in a full-page screenshot: load them all first
   await page.evaluate(async () => { document.querySelectorAll('img[loading=lazy]').forEach((i) => { i.loading = 'eager'; }); await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; setTimeout(r, 5000); })))); }).catch(() => {});
-  await sleep(550);
+  await sleep(1500); // entry animations finish
 }
 /** One step of the journey. prepare(page) must leave the page showing the step. */
 async function step(page, id, title, caption, prepare, o = {}) {

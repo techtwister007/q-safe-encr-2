@@ -302,4 +302,10 @@ describe('Blush pages', () => {
     expect(rb.json.restored).toBe(1);
     expect((await call('GET', `/api/v1/businesses/${w.b.id}/site`, { cookie: agencyCookie })).json.template.key).not.toBe('salon-blush');
   });
+
+  it('a link with a trailing slash opens the same page', async () => {
+    const r = await call('GET', `/${slug}/services/?q=hair`);
+    expect(r.status).toBe(301);
+    expect(r.headers.get('location')).toBe(`/${slug}/services?q=hair`);
+  });
 });
