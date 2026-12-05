@@ -102,6 +102,8 @@ Mapping: incoming `user_message` → a text message (a button tap arrives as its
 2. `npx tsx scripts/chatsync-capture.ts --webhook-site <uuid> --write` (or `--file captures.json` from `wa_list_webhook_captures`): prints each payload's shape and what the adapter makes of it today, and writes redacted fixtures to `packages/core/test/fixtures/chatsync-captured.json` (phones, names, emails, custom fields, media URL paths and `wamid` ids replaced: the repository is public; read the file before committing).
 3. The test "captured ChatSync webhooks" then fails until every field is known and every body is understood: extend `parseChatSyncEvent` and `CHATSYNC_FIELDS`.
 
+**Checked live (2026-12-05, a ChatSync trial account with no number connected yet)**: authentication with a Bearer key works; `/user/myInfo` has `bot_subscriber_data {limit, count}`, `message_credit_data {limit | "unlimited", used}`, `package_name`, `expired_date` (the adapter now reads these: plan and expiry show in number health); errors come as HTTP 200 `{"status":"0","message":…}` ("WhatsApp account not found.", "No business account exists with this business ID.", "Message not found or you do not have access to this message."). A broken account or key (`auth`, including "account not found") no longer fails messages for good: they wait and retry with backoff, and the operations queue raises a priority-1 `provider_account` item.
+
 **Live API check**: `CHATSYNC_API_KEY=… npx tsx scripts/chatsync-live-check.ts [--phone-number-id …] [--send-to +91…]`: account info, templates, the recovery poller over the last 24 hours, and (only with `--send-to`, your own test phone, which must have messaged the number in the last 24 h) a test text and its status.
 
 ## Running the simulator

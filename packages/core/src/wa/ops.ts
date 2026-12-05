@@ -242,6 +242,9 @@ export async function opsQueue(ctx: Ctx, agencyId: string) {
   const ids = bizs.map((b) => b.id as string);
   const name = new Map(bizs.map((b) => [b.id as string, b.name as string]));
   const d1 = new Date(ctx.now.getTime() - 86400000), d2 = new Date(ctx.now.getTime() - 2 * 86400000), d3 = new Date(ctx.now.getTime() - 3 * 86400000);
+  for (const r of await q(ctx, `SELECT n.id, n.business_id, n.display_phone, n.provider, count(*)::int AS n, max(m.error) AS error FROM wa.messages m JOIN wa.numbers n ON n.id = m.number_id
+      WHERE m.error_code = 'auth' AND m.status IN ('queued','dead') AND m.created_at > $2 AND (n.business_id = ANY($1) OR n.business_id IS NULL) GROUP BY 1,2,3,4`, [ids, d3]))
+    add({ priority: 1, kind: 'provider_account', business_id: r.business_id, business: r.business_id ? name.get(r.business_id) ?? null : 'Shared number', summary: `${r.n} messages on ${r.display_phone} held back: the ${r.provider} account or key does not work (${String(r.error ?? '').slice(0, 80)}). Check the key, the plan and that the number is connected, then retry`, tools: ['wa_number_health', 'wa_list_queue', 'wa_retry_message'], ref: r.id });
   for (const r of await q(ctx, `SELECT c.number_id, n.business_id, n.display_phone, n.provider, count(DISTINCT c.id)::int AS n, array_agg(DISTINCT f) FILTER (WHERE f IS NOT NULL) AS fields
       FROM wa.webhook_captures c JOIN wa.numbers n ON n.id = c.number_id LEFT JOIN LATERAL unnest(c.unknown_fields) f ON true
       WHERE c.reason <> 'capture' AND c.received_at > $2 AND (n.business_id = ANY($1) OR n.business_id IS NULL) GROUP BY 1,2,3,4`, [ids, d3]))

@@ -26,7 +26,7 @@ describe('ChatSync adapter (recorded responses)', () => {
     expect(calls[0].url).not.toContain('cs_live_secret');
   });
   it('maps HTTP-200 status "0" failures, 401, and the HTML login redirect', async () => {
-    const cases: [any, string][] = [[CS.sendOutsideWindow, 'window_closed'], [CS.notAllowedEndpoint, 'auth'], [CS.unauthenticated, 'auth'], [CS.loginRedirect, 'auth'], [CS.healthyEcosystem, 'marketing_refused'], [CS.accountNotFound, 'invalid_request']];
+    const cases: [any, string][] = [[CS.sendOutsideWindow, 'window_closed'], [CS.notAllowedEndpoint, 'auth'], [CS.unauthenticated, 'auth'], [CS.loginRedirect, 'auth'], [CS.healthyEcosystem, 'marketing_refused'], [CS.accountNotFound, 'auth']];
     for (const [fx, code] of cases) {
       const p = new ChatSyncProvider(fixtureFetcher({ '/whatsapp/send': fx }).fetcher, env);
       const err = await p.send(csNumber, { kind: 'text', to: '+919800000001', body: 'x', client_id: 'x' }).catch((e) => e);
@@ -87,7 +87,7 @@ describe('ChatSync adapter (recorded responses)', () => {
     expect(await p.messageStatus(csNumber, 'wamid.1')).toEqual({ status: 'read', error: null });
     expect(await p.messageStatus(csNumber, 'wamid.2')).toEqual({ status: 'failed', error: 'Message undeliverable' });
     expect(calls[0].method).toBe('GET');
-    expect(await p.accountInfo(csNumber)).toMatchObject({ subscribers_used: 812, subscribers_limit: 1000, numbers: [{ phone_number_id: '1122334455' }] });
+    expect(await p.accountInfo(csNumber)).toMatchObject({ subscribers_used: 812, subscribers_limit: 1000, credits_left: null, plan: 'Trial', expires_at: '2026-12-11T18:30:00.000Z', numbers: [{ phone_number_id: '1122334455' }] });
     await p.pauseAutomation(csNumber, '+919800000001');
     expect(calls[3].body).toContain('bot_status=0');
     expect(calls[3].body).toContain('ai_agent_status=0');
@@ -292,6 +292,20 @@ describe('engine with the fake provider', () => {
     await run(at(23));
     expect((await outFor(A(), '+919800000208'))[0]).toMatchObject({ status: 'failed', error_code: 'not_on_whatsapp' });
     expect((await sys((ctx) => one(ctx, 'SELECT not_on_whatsapp FROM wa.conversations WHERE business_id = $1 AND phone = $2', [A(), '+919800000208']))).not_on_whatsapp).toBe(true);
+  });
+
+  it('a broken provider account (expired plan, revoked key, number not connected) holds messages back and alerts ops', async () => {
+    const c = await customer(A(), 'Ira', '9800000231');
+    fakeWa.failNext('+919800000231', 'auth');
+    await sys((ctx) => enqueueMessage(ctx, { business_id: A(), customer_id: c.id, type: 'card_link', data: {}, links: { card_url: 'u' } }), at(30));
+    await run(at(30));
+    let [m] = await outFor(A(), '+919800000231');
+    expect(m).toMatchObject({ status: 'queued', attempts: 1, error_code: 'auth' });
+    const ops = await sys((ctx) => wa.opsQueue(ctx, w.agency.id), at(30));
+    expect(ops.find((i: any) => i.kind === 'provider_account')).toMatchObject({ priority: 1, business_id: A() });
+    await run(at(31)); // fixed: the retry goes through
+    [m] = await outFor(A(), '+919800000231');
+    expect(m.status).toBe('sent');
   });
 
   it('marketing refused by Meta is recorded, not retried', async () => {

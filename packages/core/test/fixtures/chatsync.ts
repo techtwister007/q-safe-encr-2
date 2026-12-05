@@ -29,7 +29,9 @@ export const CS = {
   catalogNotFound: { status: 200, body: { status: '1', message: 'Catalog not found' } },
   catalogSyncOk: { status: 200, body: { status: '1', message: 'Catalog sync started successfully.' } },
   orderNotFound: { status: 200, body: { status: false, message: 'Order not found' } },
-  myInfo: { status: 200, body: { status: '1', message: { user_id: 77, subscriber_limit: 1000, subscriber_used: 812, message_credit_left: 5000, whatsapp_bots_details: [{ phone_number_id: '1122334455', display_phone_number: '919000000000' }] } } },
+  // shape from a live account (2026-12-05), personal fields replaced
+  myInfo: { status: 200, body: { status: '1', message: { user_id: 77, user_type: 'Member', name: '(name)', email: '(email)', mobile: null, package_name: 'Trial', expired_date: '2026-12-12 00:00:00', created_at: '2026-12-05 02:24:19', status: '1', last_login_at: '2026-12-05 02:24:19', last_login_ip: '(ip)',
+    bot_subscriber_data: { limit: 1000, count: 812 }, message_credit_data: { limit: 'unlimited', used: 0 }, whatsapp_bots_details: [{ phone_number_id: '1122334455', display_phone_number: '919000000000' }] } } },
   // Shape as documented for Subscriber Get / List: chat_id, names, created_at; no last-message time.
   subscriberListPage1: { status: 200, body: { status: '1', message: [
     { subscriber_id: 101, chat_id: '919800000101', first_name: 'Riya', last_name: '', email: '', gender: '', created_at: '2026-10-01 10:00:00', assigned_agent_id: null, assigned_agent: '', bot_reply_label: 'active', ai_reply_label: 'active', label_names: 'VIP', custom_fields: 'city:Mumbai' },

@@ -39,14 +39,15 @@ export type ProviderErrorCode =
   | 'invalid_request' // our bug or bad data → no retry
   | 'template_not_found'
   | 'template_paused'
-  | 'auth' // bad / disabled / not-permitted key
+  | 'auth' // bad / disabled / not-permitted key, expired plan, number not connected on the provider
   | 'rate_limited'
   | 'temporary' // network, 5xx, timeouts → retry with backoff
   | 'unsupported';
 
 export class ProviderError extends Error {
   constructor(public code: ProviderErrorCode, message: string, public raw?: unknown) { super(message); }
-  get retryable() { return this.code === 'temporary' || this.code === 'rate_limited'; }
+  /** auth = the account or key is broken (revoked key, expired plan, number not connected): fixable by a person, so messages wait and retry instead of failing for good. */
+  get retryable() { return this.code === 'temporary' || this.code === 'rate_limited' || this.code === 'auth'; }
 }
 
 export interface TemplateSpec {
@@ -85,7 +86,7 @@ export type InboundMessage =
 
 export interface AdReferral { source_type: string; source_id?: string | null; headline?: string | null; ctwa_clid?: string | null }
 
-export interface AccountInfo { subscribers_used: number | null; subscribers_limit: number | null; credits_left: number | null; numbers: { phone_number_id: string; phone: string }[] }
+export interface AccountInfo { subscribers_used: number | null; subscribers_limit: number | null; credits_left: number | null; numbers: { phone_number_id: string; phone: string }[]; plan?: string | null; expires_at?: string | null }
 
 export interface WhatsAppProvider {
   readonly name: string;

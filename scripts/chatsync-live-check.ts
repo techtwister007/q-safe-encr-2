@@ -1,6 +1,7 @@
 // Live check of the ChatSync adapter against a real account (read-only unless --send-to is given).
 //
-//   CHATSYNC_API_KEY=... npx tsx scripts/chatsync-live-check.ts [--phone-number-id <id>] [--send-to <+91…>]
+//   CHATSYNC_API_KEY=... npx tsx scripts/chatsync-live-check.ts
+// (behind an HTTPS proxy that injects the key: NODE_USE_ENV_PROXY=1 CHATSYNC_API_KEY=proxy-injected …) [--phone-number-id <id>] [--send-to <+91…>]
 //
 // 1. account info (numbers on the account, subscriber and credit usage)
 // 2. templates on the number and their status
@@ -25,9 +26,9 @@ const step = async <T>(name: string, fn: () => Promise<T>) => {
 };
 
 const info = await step('account info (/user/myInfo)', () => p.accountInfo(ref(opt('--phone-number-id') ?? '0')));
-if (info) console.log(`  numbers: ${info.numbers.map((n) => `${n.phone} (phone_number_id ${n.phone_number_id})`).join(', ') || 'none'}; subscribers ${info.subscribers_used}/${info.subscribers_limit}; credits ${info.credits_left}`);
+if (info) console.log(`  numbers: ${info.numbers.map((n) => `${n.phone} (phone_number_id ${n.phone_number_id})`).join(', ') || 'none'}; subscribers ${info.subscribers_used}/${info.subscribers_limit}; credits left ${info.credits_left ?? 'unlimited'}; plan ${info.plan ?? '?'} until ${info.expires_at ?? '?'}`);
 const pnid = opt('--phone-number-id') ?? info?.numbers[0]?.phone_number_id;
-if (!pnid) { console.log('No phone_number_id: pass --phone-number-id.'); process.exit(info ? 0 : 1); }
+if (!pnid) { console.log(info ? 'No WhatsApp number is connected to this ChatSync account yet (connect one in ChatSync, then run again).' : 'No phone_number_id: pass --phone-number-id.'); process.exit(info ? 0 : 1); }
 const n = ref(pnid);
 
 const tpls = await step('templates (/whatsapp/get/template/list)', () => p.listTemplates(n));

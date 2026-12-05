@@ -22,7 +22,8 @@ export const CHATSYNC_BASE = () => process.env.CHATSYNC_BASE_URL ?? 'https://pla
 
 export function mapChatSyncError(message: string, httpStatus = 200): ProviderErrorCode {
   const m = message.toLowerCase();
-  if (httpStatus === 401 || m.includes('unauthenticated') || m.includes('not allowed to access this endpoint') || m.includes('api token field is required')) return 'auth';
+  if (httpStatus === 401 || m.includes('unauthenticated') || m.includes('not allowed to access this endpoint') || m.includes('api token field is required')
+    || m.includes('whatsapp account not found') || m.includes('no business account exists')) return 'auth'; // number not connected on ChatSync (seen live)
   if (httpStatus === 429 || m.includes('too many') || m.includes('rate limit')) return 'rate_limited';
   if (httpStatus >= 500) return 'temporary';
   if (m.includes('outside 24 hour window') || m.includes('24 hour window')) return 'window_closed';
@@ -239,10 +240,15 @@ export class ChatSyncProvider implements WhatsAppProvider {
     const r = await this.call(number, '/user/myInfo', {}, 'get');
     const m = r.message ?? r.data ?? {};
     const bots = m.whatsapp_bots_details ?? [];
-    const num = (v: unknown) => (v == null || v === '' ? null : Number(v));
+    const num = (v: unknown) => (v == null || v === '' || Number.isNaN(Number(v)) ? null : Number(v));
+    // live shape (checked 2026-12-05): bot_subscriber_data {limit, count}, message_credit_data {limit: number | "unlimited", used}
+    const subs = m.bot_subscriber_data ?? {}, credits = m.message_credit_data ?? {};
+    const creditLimit = num(credits.limit), creditUsed = num(credits.used) ?? 0;
     return {
-      subscribers_used: num(m.subscriber_used ?? m.subscribers_used), subscribers_limit: num(m.subscriber_limit ?? m.subscribers_limit), credits_left: num(m.message_credit_left ?? m.credits_left),
+      subscribers_used: num(subs.count ?? m.subscriber_used), subscribers_limit: num(subs.limit ?? m.subscriber_limit),
+      credits_left: creditLimit != null ? Math.max(0, creditLimit - creditUsed) : num(m.message_credit_left),
       numbers: (Array.isArray(bots) ? bots : []).map((b: any) => ({ phone_number_id: String(b.phone_number_id), phone: String(b.display_phone_number ?? b.phone_number ?? '') })),
+      plan: m.package_name ?? null, expires_at: m.expired_date ? csTime(m.expired_date) : null,
     };
   }
 
