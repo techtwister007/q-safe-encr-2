@@ -1,8 +1,32 @@
-# WhatsApp engine: build status
+# WhatsApp engine: handover
 
-Branch `whatsapp-engine` (built on `ccr-8e08834e-qyo7ux` with `rose-template` merged in). Requirements: `docs/WHATSAPP_SPEC.md` rev 3.
+Written for a fresh Claude Code session with no other context. Branch `whatsapp-engine` (built on `ccr-8e08834e-qyo7ux` with `rose-template` merged in); it is being merged into `ccr-8e08834e-qyo7ux`. Requirements: `docs/WHATSAPP_SPEC.md` rev 3 (read §0, §16, §21–§28 first). Project rules for coding agents: `AGENTS.md` (business logic in `packages/core`, every route through `route()`, `withTx` + RLS, `ctx.now`, `npm test` and `npm run typecheck` before committing). The repository is public: never commit keys, `.env` files or real phone numbers; no AI model names in code, comments or commit messages.
 
-## Built and tested, step by step
+## 1. The owner's intent
+
+What the owner asked for, and where it lives in the build:
+
+| Intent | Where |
+|---|---|
+| **Growth, not features**: more new customers and more repeat visits | leads (`wa/leads.ts`), call list (`wa/calls.ts`), retention journeys (`wa/retention.ts`), growth tools and hold-out uplift (`wa/growth.ts`), monthly report section (`wa/metrics.ts`) |
+| **Low WhatsApp cost** | cheapest route per message (free inside the 24-hour window, template only when needed), cost logged per message (`wa.price_table`), campaign budget cap, marketing caps and quiet hours (`wa/guards.ts`); spec §21 |
+| **Every layered feature can be switched off per salon** | flags `whatsapp.*`, `journeys.*`, `stylists.*`, `referral.*`, `reviews.*`, `offers.*` (`packages/core/src/services/flags.ts`); shown in the staff app's WA settings |
+| **The AI replies to customers; booking mode auto / propose / off** | `wa/ai.ts`, flag `whatsapp.ai` and `whatsapp.ai_booking_mode` (default `propose`) |
+| **ChatSync coexistence for client numbers, with our own bot logic** | `wa/providers/chatsync.ts`; numbers have `coexistence`; ChatSync's own bot is paused per contact; replies from the phone pause our bot |
+| **Mode A** (shared VectorScale number, brand name in messages) and **Mode B** (salon's own number with bot and catalogue) | core flag `messaging.whatsapp_mode` (`shared` / `own`); `_a` template variants name the salon; Mode A routing in `wa/inbound.ts` |
+| **Grok for the AI** | `wa/llm.ts` (`GrokProvider`, env `XAI_API_KEY`, `XAI_MODEL`) behind an `LLMProvider` interface; a deterministic fake for tests and the simulator |
+| **The owner's Claude Code operates everything an operations employee would, through the API and MCP** | every engine route is an MCP tool (`apps/server/src/wa-routes.ts`); ten playbooks as MCP prompts (`apps/mcp/src/playbooks.ts`); `ops_queue`; approval policy for risky agent actions |
+| **₹200 referral reward, changeable** | flag `referral.reward_paise` (default 20000), plus `referral.min_bill_paise` and `referral.monthly_cap` |
+| **Soft review routing** | flag `reviews.routing` = `soft` (happy → Google; unhappy → owner and VectorScale, Google link still offered) |
+| **Minimum order value on every discount** | flag `offers.min_order_paise` (and `offers.max_percent_of_bill`); every offer text states its minimum (spec §23) |
+| **Stylist modes** | flag `stylists.mode` = `off` / `balanced` / `promote`, even distribution in core `claimSlot` (spec §25) |
+| **Salon types** | `profile.salon_types` (multi-select) → type packs in `wa/packs.ts` adapt the menu, questions, FAQs and aftercare (spec §26) |
+| **ChatSync has a webhook (details pending) and its own MCP** | webhook built from ChatSync's help docs (section 3 below; payloads beyond text still to be confirmed live); ChatSync's MCP deliberately not used (decision 15) |
+| **No vendor lock-in** (owner, during the build) | provider registry; switch provider without downtime (section 2) |
+| **Customers tap, never type; a call list for people who need a phone call** (owner, after the audit) | `wa/bot.ts` paged buttons; `wa/calls.ts` and the "To call" tab |
+
+## 2. Done and tested, step by step
+
 
 ### Step 1: foundation
 - **Schema `wa`** (row-level secured like core): numbers, conversations, messages (the send queue), inbound log, shared-number routing, Meta price table, template library and per-number submissions.
@@ -13,7 +37,7 @@ Branch `whatsapp-engine` (built on `ccr-8e08834e-qyo7ux` with `rose-template` me
 - **Outbox consumer**: pulls core's message requests, picks the route, reports sent/delivered/read/failed back to core.
 - **Cost logging** per message from `wa.price_table` (editable).
 - **Mode A / B**: from core's `messaging.whatsapp_mode`; Mode A text names the salon and uses the `_a` template variants on the shared number.
-- **Inbound**: signed webhook (raw body), de-duplicated by provider id, processed in order; statuses to core; coexistence echoes shown and pause the bot (never trigger it); STOP / START / "band karo"; Mode A routing (reply context → recent outbound → ask with a numbered list); ChatSync's own bot paused for new contacts.
+- **Inbound**: signed webhook (raw body), de-duplicated by provider id, processed in order; statuses to core; coexistence echoes shown and pause the bot (never trigger it); STOP / START / "band karo"; Mode A routing (reply context → recent outbound → a tagged link naming the salon → ask with buttons, or a numbered list above 3 salons); ChatSync's own bot paused for new contacts.
 - **Quality protection**: yellow halves marketing throughput, red stops marketing, both alert the agency; warm-up ramp for new numbers.
 - **Per-salon switches** for every layered feature (flags `whatsapp.*`, `journeys.*`, `stylists.*`, `referral.*`).
 
@@ -66,7 +90,7 @@ All tests pass; typecheck is clean. The screens were checked in a real browser a
 - **Tagged chat links** (`wa_chat_links`, WA settings screen): a wa.me link per placement so every lead has a source; tap pages and the website button are tagged. **Fixed:** on the shared number a brand-new customer used to be dropped as "unroutable"; a link now names the salon, and such a customer becomes a lead and a call card.
 - **Around the visit:** the confirmation reads like a receipt (stylist, address and map, add-to-calendar link, booking code) and dates read "Sat 5 Dec at 10 am" (core used to write "2026-12-05 10:00"). Confirm on the reminder → On my way / Running late (~10 / ~20 / 30+ min; 30+ makes a call card and offers Reschedule). After a no-show: one "we missed you" with Rebook / Call me back, and a call card a day later (switch `journeys.no_show`). Nobody is greeted as "WhatsApp contact" any more.
 
-## No vendor lock-in (owner requirement)
+### No vendor lock-in (owner requirement)
 - Everything that matters lives in our database: template library and wording, conversations, consent, costs, bot flows, journeys, metrics. Providers only send, receive and approve templates.
 - Each number names its adapter (`wa.numbers.provider`). Registered today: `chatsync`, `meta` (direct Meta Cloud API), `fake`. `GET /api/v1/wa/providers` lists them.
 - **Switching provider without downtime** (e.g. ChatSync → Meta direct, or → WATI):
@@ -75,7 +99,10 @@ All tests pass; typecheck is clean. The screens were checked in a real browser a
   3. when templates are approved, `wa_activate_number`: the new number connects and the old one disconnects in one step.
 - **Adding a provider** (WATI, Gupshup, 360dialog, Interakt…): one file implementing `WhatsAppProvider` (send, templates, status, webhook verify/parse, optional poller), then `registerProvider('wati', new WatiProvider())` in `providers/index.ts`, plus recorded-response tests like ChatSync's. No other code changes.
 
-## Waiting on the owner, and how to plug each in
+
+## 3. Everything left
+
+### 3.1 Waiting on the owner, and how to plug each in
 Keys are never stored in the database or the repository: a number stores only the **name** of the environment variable that holds its key (`api_key_ref`, `webhook_secret_ref`).
 
 | Waiting for | How to plug it in |
@@ -87,7 +114,8 @@ Keys are never stored in the database or the repository: a number stores only th
 | **Meta Cloud API (direct)** | Register with provider `meta`, key in an env var; `META_WEBHOOK_VERIFY_TOKEN` for the GET verification, optional `META_GRAPH_VERSION`, `META_GRAPH_BASE_URL`, `META_TEMPLATE_LANGUAGE`. |
 | **Meta templates** | Once a real number is connected: `wa_submit_templates` (one salon) or `wa_bulk_submit_templates` (dry run first), then watch `wa_template_status`. The `template_status` job syncs statuses. |
 
-## ChatSync webhook setup
+
+### 3.2 ChatSync webhook setup (details)
 From help.chatsyncs.com/docs/webhooks and /docs/webhook-message-status-events (read 2026-12-05). ChatSync sends its own flat JSON (not Meta's format), per bot, with no signature.
 
 1. Make a long random secret and put it in an env var on the server, e.g. `CHATSYNC_HOOK_GLAMOUR=<random 32+ chars>`. Set the number's `webhook_secret_ref` to `CHATSYNC_HOOK_GLAMOUR` (`wa_update_number`).
@@ -113,31 +141,7 @@ Mapping: incoming `user_message` → a text message (a button tap arrives as its
 
 **Live API check**: `CHATSYNC_API_KEY=… npx tsx scripts/chatsync-live-check.ts [--phone-number-id …] [--send-to +91…]`: account info, templates, the recovery poller over the last 24 hours, and (only with `--send-to`, your own test phone, which must have messaged the number in the last 24 h) a test text and its status.
 
-## Running the simulator
-```bash
-npm run seed -- --reset    # demo salons with fake WhatsApp numbers, approved templates and FAQs
-npm run dev                # http://localhost:3000
-```
-Log in to the staff app as `owner@glamour.in`, open **Simulator**, type as a customer ("hi", "kal shaam 5 baje haircut ho jayega?"). Replies come from the real engine over the fake provider; the conversation shows in **Inbox**, AI proposals wait at the top for Confirm / Decline. `WA_FAKE_LOG=1` prints every fake send. Agents can do the same with `wa_simulate_inbound`. The engine loop runs every `WA_ENGINE_INTERVAL_MS` (5 s).
-
-## Decisions made during the build
-1. **Engine in `packages/core/src/wa`, not a separate `apps/whatsapp` service.** AGENTS.md puts business logic in core and every route through `route()`. The engine calls core services in-process inside the same RLS transaction instead of over HTTP with a `whatsapp` key; its tables are still in the separate `wa` schema, and the provider boundary is unchanged.
-2. **Engine routes use `/businesses/:bid/wa/…`**: `/whatsapp/…` stays reserved for the external WhatsApp-system key.
-3. **STOP keeps core's meaning** (opted-out customers get no outbox messages at all). This is stricter than spec §17 Stage 7, which keeps transactional messages; the confirmation text says so truthfully.
-4. **Mode A STOP**: the salon the customer was talking to is stopped at once; they are asked whether to stop the other salons on the shared number; no answer in 24 h stops all (spec §27).
-5. **Unroutable messages on the shared number** (a phone no Mode A salon knows): logged as an event, no reply.
-6. **Booking reminder buttons**: Confirm / Reschedule / Cancel (3-button limit); "Running late" is understood as text.
-7. **Default AI booking mode `propose`** (the spec leaves the default open; the safer choice until a salon picks).
-8. **ChatSync webhook authentication by URL token**: ChatSync's webhooks are unsigned and have no secret or header setting, so the secret is part of the URL (`/wa/webhooks/{number_id}/{token}`), compared in constant time. An HMAC signature is also accepted in case ChatSync adds one. Status and incoming events carry nothing more we could verify; the worst a leaked URL allows is fake inbound chats or statuses for that one salon. Rotate by changing the env var and the URL in ChatSync.
-9. **Fixed a core bug**: agency settings and the agency alert number lookup failed under forced RLS when the database owner is not a superuser (migration 005).
-10. **Bridal party**: the bride gets a share link for her party to book; we never message people who have not contacted the salon.
-11. **Stylist modes for the app**: `stylists.mode` balanced / customer picks / off is enforced in booking (`claimSlot`); the customer app's stylist picker should hide or show itself from the same flag (left to the UI session).
-12. **Mode A inbox is read-only**: the shared number belongs to VectorScale, so staff see the thread and reply from the salon's own phone; the bot and service replies still answer on the shared number.
-13. **Owner assistant is deterministic** (dashboard queries and pattern rules), not the AI receptionist: owner data never goes to the LLM.
-14. **Reminder buttons capped at 3** (Meta limit); everything else is understood as text.
-15. **ChatSync's own MCP server is not used by the engine or our agents.** ChatSync offers one (`https://mcp.chatsyncs.com/mcp`, the same API key). Sending, labelling or editing contacts through it would skip our consent checks, caps, cost log, audit and hold-outs, and would tie agent workflows to one vendor. Agents use the VectorScale tools; a human may use ChatSync's MCP read-only (a key limited to read endpoints) for checking things on ChatSync's side.
-
-## Known gaps
+### 3.3 Known gaps
 - PWA push notifications are not built (WhatsApp only).
 - From the audit, not built yet: missed-call → WhatsApp (needs a telephony provider such as Exotel or MyOperator), a WhatsApp queue for walk-ins, "I'm here" arrival button, staff composer that sends 3 tappable times, event-date timelines for bridal leads, list messages when a salon is on Meta direct.
 - ChatSync documents only a text example for incoming messages. Button taps are assumed to arrive as their title (matched back to the button); images, documents and locations are not described and are not handled until a real capture shows their shape (the recovery poller, which reads Meta's format, still sees them). Whether ChatSync posts one object or an array is not documented: both are accepted. `status_time` is read as IST. Confirm all of this on a live capture. Subscriber field names are confirmed from the Developer API docs and the recovery poller follows them.
@@ -145,3 +149,111 @@ Log in to the staff app as `owner@glamour.in`, open **Simulator**, type as a cus
 - Link clicks in messages are not tracked (bookings are the measure).
 - The customer app's stylist picker does not read `stylists.mode` yet (UI session).
 - The UI is functional and plain, like the rest of the staff app.
+- The bot never asks a chat customer to opt in to offers. Customers created from chat start with consent `unknown`; only the counter, the site, imports or a typed START opt them in. Marketing journeys and campaigns therefore skip most chat-only customers until an opt-in question is added (spec §11 asks for one: "Can we send you offers and reminders on WhatsApp? Yes / No").
+
+### 3.4 Parts of WHATSAPP_SPEC rev 3 only partly built
+- **§3 number onboarding**: numbers are registered by hand (`wa_register_number`) after connecting them in ChatSync's dashboard. Not built: connecting a number through ChatSync's API, syncing the WhatsApp business profile (about, address, hours, logo) from the salon profile, and the automatic "test send" step. A paused template is reported (ops queue `template_problem`, send fails with `template_paused`); there is no automatic switch to a backup template.
+- **§11 privacy (DPDP)**: not built: the retention purge (message text 18 months, media 6 months), "delete my data" from chat into the owner's queue, and export / delete of a customer's chats. Inbound media is kept as the provider's media id only (not downloaded to our own private storage).
+- **§11 / §17 Stage 7 STOP**: STOP stops all WhatsApp messages, stricter than the spec's "transactional continues" (decision 3).
+- **§6.8 AI**: voice notes are not transcribed (flag `whatsapp.voice_transcription` exists, no adapter).
+- **§10 measurement**: link clicks in messages are not tracked.
+- **§14 reliability**: engine health is its own route (`wa_engine_health`, `GET /api/v1/wa/health`), not part of `/api/v1/health/deep`.
+- **§19.11 reviews beyond Google**: not built (the spec marks it "later").
+- **§22 ChatSync**: the questions in §22.4 are still open (partner onboarding of many numbers, coexistence connect by API). Media, button and location webhook payloads are unconfirmed (section 3.3).
+- **§25 stylists**: enforced in booking; the customer app's stylist picker does not read `stylists.mode` yet (UI branch).
+
+## 4. Decisions made during the build, and why
+1. **Engine in `packages/core/src/wa`, not a separate `apps/whatsapp` service.** AGENTS.md puts business logic in core and every route through `route()`. The engine calls core services in-process inside the same RLS transaction instead of over HTTP with a `whatsapp` key; its tables are still in the separate `wa` schema, and the provider boundary is unchanged.
+2. **Engine routes use `/businesses/:bid/wa/…`**: `/whatsapp/…` stays reserved for the external WhatsApp-system key.
+3. **STOP keeps core's meaning** (opted-out customers get no outbox messages at all). This is stricter than spec §17 Stage 7, which keeps transactional messages; the confirmation text says so truthfully.
+4. **Mode A STOP**: the salon the customer was talking to is stopped at once; they are asked whether to stop the other salons on the shared number; no answer in 24 h stops all (spec §27).
+5. **Unroutable messages on the shared number** (a phone no Mode A salon knows, with no tagged link naming a salon): logged as an event (`wa.unroutable`), no reply. Tagged chat links name the salon so new customers are routed.
+6. **Booking reminder buttons**: Confirm / Reschedule / Cancel (3-button limit). Confirm then offers On my way / Running late; "running late" typed as text also works.
+7. **Default AI booking mode `propose`** (the spec leaves the default open; the safer choice until a salon picks).
+8. **ChatSync webhook authentication by URL token**: ChatSync's webhooks are unsigned and have no secret or header setting, so the secret is part of the URL (`/wa/webhooks/{number_id}/{token}`), compared in constant time. An HMAC signature is also accepted in case ChatSync adds one. Status and incoming events carry nothing more we could verify; the worst a leaked URL allows is fake inbound chats or statuses for that one salon. Rotate by changing the env var and the URL in ChatSync.
+9. **Fixed a core bug**: agency settings and the agency alert number lookup failed under forced RLS when the database owner is not a superuser (migration 005).
+10. **Bridal party**: the bride gets a share link for her party to book; we never message people who have not contacted the salon.
+11. **Stylist modes for the app**: `stylists.mode` balanced / customer picks / off is enforced in booking (`claimSlot`); the customer app's stylist picker should hide or show itself from the same flag (left to the UI session).
+12. **Mode A inbox is read-only**: the shared number belongs to VectorScale, so staff see the thread and reply from the salon's own phone; the bot and service replies still answer on the shared number.
+13. **Owner assistant is deterministic** (dashboard queries and pattern rules), not the AI receptionist: owner data never goes to the LLM.
+14. **Buttons capped at 3** (ChatSync/Meta reply-button limit): longer choices are paged (2 + "More ▸"); typed numbers and titles still work as a fallback.
+15. **ChatSync's own MCP server is not used by the engine or our agents.** ChatSync offers one (`https://mcp.chatsyncs.com/mcp`, the same API key). Sending, labelling or editing contacts through it would skip our consent checks, caps, cost log, audit and hold-outs, and would tie agent workflows to one vendor. Agents use the VectorScale tools; a human may use ChatSync's MCP read-only (a key limited to read endpoints) for checking things on ChatSync's side.
+
+16. **Customers tap, never type** (owner request after the audit): every bot message ends in buttons; typed text is still understood but never asked for.
+17. **"To call" is one card per person**, not one per event: reasons accumulate and the most urgent priority wins, so reception never calls the same person twice for two reasons.
+18. **A broken provider account (`auth`) retries instead of failing**: an expired plan, revoked key or disconnected number is fixable by a person, so messages wait and retry (5 tries over about 2.5 hours, then a dead letter that `wa_retry_message` sends again once fixed) and the ops queue raises a priority-1 item.
+
+## 5. How to run
+
+### On the laptop (needed)
+Node 22+ and PostgreSQL 16. Once:
+```bash
+npm install
+sudo -u postgres psql -c "CREATE ROLE vs_owner LOGIN PASSWORD 'vs' CREATEROLE;"
+sudo -u postgres psql -c "CREATE DATABASE vectorscale OWNER vs_owner;"
+sudo -u postgres psql -c "CREATE DATABASE vectorscale_test OWNER vs_owner;"
+npm run migrate            # all migrations, creates the restricted vs_app role and the wa schema grants
+```
+Then:
+```bash
+npm run seed -- --reset    # demo agency, two salons, history, fake WhatsApp numbers with approved templates and FAQs; prints logins and API keys
+npm run dev                # http://localhost:3000 (the WhatsApp engine loop starts with the server)
+npm test                   # all tests, against the vectorscale_test database
+npm run typecheck
+```
+No environment variables are needed for local work: the defaults in README.md point at the local databases, WhatsApp runs on the fake provider and the AI on the deterministic fake.
+
+### Simulator
+Staff app `http://localhost:3000/app`, log in as `owner@glamour.in` / `owner1234`, open **Simulator**, type as a customer ("hi", "kal shaam 5 baje haircut ho jayega?") or tap the buttons. Replies come from the real engine over the fake provider; the chat shows in **WhatsApp** (inbox), call cards in **To call**, AI proposals at the top of the inbox. Agents can do the same with `wa_simulate_inbound`. `WA_FAKE_LOG=1` prints every fake send.
+
+### MCP
+`VS_API_URL=http://localhost:3000 VS_API_KEY=<agent key printed by the seed> npm run mcp`. Playbooks are served as MCP prompts.
+
+### Environment variables (only for real connections or production)
+| Variable | When |
+|---|---|
+| `XAI_API_KEY`, `XAI_MODEL` (optional `XAI_BASE_URL`, `XAI_PRICE_IN_PAISE_PER_MTOK`, `XAI_PRICE_OUT_PAISE_PER_MTOK`) | Grok AI receptionist; `WA_LLM=fake` forces the fake |
+| An env var per provider key and per webhook secret, named by the number's `api_key_ref` / `webhook_secret_ref` (e.g. `CHATSYNC_KEY_GLAMOUR`, `CHATSYNC_HOOK_GLAMOUR`) | ChatSync or Meta numbers |
+| `CHATSYNC_BASE_URL` | override ChatSync's API base |
+| `META_WEBHOOK_VERIFY_TOKEN`, `META_GRAPH_VERSION`, `META_GRAPH_BASE_URL`, `META_TEMPLATE_LANGUAGE` | Meta Cloud API direct |
+| `WA_ENGINE_INTERVAL_MS` (default 5000) | engine loop speed |
+| `WA_FAKE_LOG=1` | print fake sends |
+| Core variables (`DATABASE_URL`, `APP_DATABASE_URL`, `VS_SECRET`, `PUBLIC_BASE_URL`, `JOBS`…) | see README.md |
+
+Scripts for the live ChatSync account: `scripts/chatsync-live-check.ts` (account, templates, recent messages, optional test send to your own phone) and `scripts/chatsync-capture.ts` (turn captured webhooks into redacted fixtures). Behind an HTTPS proxy that injects the key, run them with `NODE_USE_ENV_PROXY=1 CHATSYNC_API_KEY=proxy-injected`.
+
+## 6. Where the code lives
+
+- **Engine**: `packages/core/src/wa/`, exported from core as `core.wa`:
+  - `providers/` (`types.ts` interface, `fake.ts`, `chatsync.ts`, `meta.ts`, `index.ts` registry);
+  - `numbers.ts`, `conversations.ts`, `send.ts` (queue, routing, statuses), `guards.ts` (consent, caps, quiet hours), `outbox.ts` (core outbox consumer), `inbound.ts` (webhooks, poller, STOP/START, Mode A routing, webhook captures), `engine.ts` (loop and jobs, simulator);
+  - `library.ts`, `templates.ts` (template library, versions, submissions, lint);
+  - `inbox.ts`, `policy.ts` (agent approval policy);
+  - `bot.ts` (flows, sessions, button booking), `nlu.ts`, `packs.ts` (salon types), `llm.ts`, `ai.ts`, `actions.ts`, `login.ts`;
+  - `leads.ts`, `calls.ts` (To call), `chatlinks.ts` (tagged links), `visits.ts` (confirmation, on my way / running late, no-show), `retention.ts`, `growth.ts`, `catalogue.ts`, `metrics.ts`, `owner.ts` (owner assistant), `ops.ts` (ops queue, intake, onboarding checks).
+- **Core changes**: flags (`services/flags.ts`), permissions `inbox.read` / `inbox.write`, `availability.ts` (stylist modes, even distribution), `billing.ts` / `pricing.ts` (personal offers, points cap), `operations.ts` (lead stages), `bookings.ts` (friendly dates in messages), `growth.ts` / `agency.ts` (report and onboarding hooks), `seed.ts` (fake WhatsApp setup), `util.ts` (`friendlyDate`, `friendlyTime`).
+- **Database**: schema `wa` (row-level secured like core; dropped and granted in `packages/core/src/db/migrate.ts`). Migrations run in filename order and are tracked by name in `schema_migrations`:
+
+  | File | Branch | Contents |
+  |---|---|---|
+  | `001_core.sql`, `002_production.sql`, `003_agency_alerts.sql` | base | core |
+  | `003_customer_app.sql`, `004_rename_blush.sql` | UI (`rose-template`) | customer app |
+  | `005_wa_foundation.sql` | this | wa schema: numbers, conversations, messages, inbound log, routing, prices, templates; fixes two core SECURITY DEFINER functions |
+  | `006_wa_providers.sql` | this | provider names, one connected own number per salon |
+  | `007_wa_policy.sql` | this | approval policies |
+  | `008_wa_inbox.sql` | this | saved replies |
+  | `009_wa_bot.sql` | this | flows, sessions, FAQ, AI usage / proposals / reviews, login intents |
+  | `010_wa_leads.sql` | this | lead stages and fields, sequences, runs, ad spend |
+  | `011_retention.sql` | this | personal offers, referrals, waitlist (public schema) |
+  | `012_wa_growth.sql` | this | hold-out log, suggestions, approval tokens, gift vouchers, stylist credits |
+  | `013_wa_catalogue.sql` | this | catalogues, catalogue orders |
+  | `014_wa_intake.sql` | this | salon intake |
+  | `015_wa_webhook_captures.sql` | this | raw webhook captures, capture mode |
+  | `016_wa_calls.sql` | this | To call list |
+  | `017_wa_lead_followup.sql` | this | lead follow-up pause counter |
+
+  If the UI branch adds new migrations, give them numbers after 017 so the order stays clear.
+- **Routes**: `apps/server/src/wa-routes.ts` (all engine routes, imported at the end of `routes.ts`; prefix `/businesses/:bid/wa/…`, agency `/agencies/:aid/wa/…`, platform `/wa/…`); raw webhook `POST /api/v1/wa/webhooks/:number_id[/:token]` and Meta `GET` verification in `apps/server/src/app.ts`; customer "Login with WhatsApp" routes in `apps/server/src/customer-routes.ts`; the engine loop starts in `apps/server/src/index.ts`.
+- **Staff app screens**: `apps/server/src/ui-wa.ts` (WhatsApp inbox, To call, WA settings with chat links, Simulator, Intake, Ops queue), tabs in `apps/server/src/ui.ts`. The website's WhatsApp button (tagged `ref:website`) is in `apps/server/src/templates/blush/screens.ts`.
+- **MCP**: tools generated from routes; playbooks in `apps/mcp/src/playbooks.ts` (served as prompts by `apps/mcp/src/server.ts`); the agent guide in `apps/mcp/src/guide.ts` (regenerate `AGENTS.md` with `npx tsx scripts/write-agents-md.ts`).
+- **Tests**: `packages/core/test/wa1_foundation` … `wa11_visits`, fixtures in `packages/core/test/fixtures/chatsync.ts`; `apps/mcp/test/wa_coverage.test.ts` (every engine route is a tool, every UI call has a route, playbooks run); `apps/server/test/api.test.ts` (webhook URL token).
