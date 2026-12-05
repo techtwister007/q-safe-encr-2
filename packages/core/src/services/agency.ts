@@ -5,7 +5,7 @@ import { audit } from './audit.ts';
 import { setFlag } from './flags.ts';
 import { overrideTemplate } from './messaging.ts';
 import { registerApprovalExecutor, requestApproval } from './approvals.ts';
-import { normalizeDoc, publishSite, updateSiteDraft } from './sites.ts';
+import { normalizeDoc, publishSite, setSiteTemplate, updateSiteDraft } from './sites.ts';
 import { updateBusiness } from './tenancy.ts';
 
 // ───────── Health table ─────────
@@ -56,6 +56,11 @@ export async function agencyHealth(ctx: Ctx, agencyId: string, f: { tag?: string
 }
 
 // ───────── Onboarding checklist ─────────
+type OnboardingCheck = (ctx: Ctx, businessId: string) => Promise<{ key: string; label: string; done: boolean; required?: boolean }[]>;
+const extraOnboarding: OnboardingCheck[] = [];
+/** Add checklist items (or auto-complete existing ones) from another module. */
+export function registerOnboardingSteps(fn: OnboardingCheck) { extraOnboarding.push(fn); }
+
 const STEPS = [
   { key: 'profile', label: 'Profile: address, phone, hours, review link', auto: true },
   { key: 'menu', label: 'Services & prices added', auto: true },
@@ -91,7 +96,15 @@ export async function onboardingChecklist(ctx: Ctx, businessId: string, opts: { 
     profile: !!(p.address && p.phone && p.google_review_url), menu: c.items > 0, staff: c.staff > 0, team_logins: c.members >= 1,
     customers_imported: c.imported > 0, cards: c.products > 0, site_published: c.site > 0, links_created: c.links > 0, first_bill: c.orders > 0, first_closing: c.closings > 0,
   };
-  const steps = STEPS.map((s) => ({ ...s, done: !!auto[s.key] || manual.has(s.key) }));
+  const steps: { key: string; label: string; auto: boolean; done: boolean; required?: boolean }[] = STEPS.map((s) => ({ ...s, done: !!auto[s.key] || manual.has(s.key) }));
+  // other modules (the WhatsApp engine) add their own checks, or complete existing ones automatically
+  for (const fn of extraOnboarding) {
+    for (const x of await fn(ctx, businessId)) {
+      const i = steps.findIndex((s) => s.key === x.key);
+      if (i >= 0) steps[i] = { ...steps[i], done: steps[i].done || x.done, auto: true };
+      else steps.push({ ...x, auto: true, done: x.done || manual.has(x.key) });
+    }
+  }
   return { steps, percent: Math.round((steps.filter((s) => s.done).length / steps.length) * 100) };
 }
 
@@ -109,6 +122,7 @@ export type BulkChange =
   | { kind: 'flag'; key: string; value: unknown }
   | { kind: 'site'; patch: any; publish?: boolean }
   | { kind: 'message_template'; key: string; body: string | null }
+  | { kind: 'site_template'; template_key: string; palette?: Record<string, string | null>; publish?: boolean }
   | { kind: 'business'; patch: { plan?: string; tags_add?: string[]; tags_remove?: string[]; status?: 'active' | 'paused' } };
 
 export async function bulkTargets(ctx: Ctx, agencyId: string, f: BulkFilter) {
@@ -127,6 +141,7 @@ async function currentValue(ctx: Ctx, businessId: string, ch: BulkChange) {
   switch (ch.kind) {
     case 'flag': return (await one(ctx, `SELECT value FROM flag_values WHERE scope_type = 'business' AND scope_key = $1 AND key = $2`, [businessId, ch.key]))?.value ?? null;
     case 'site': { const s = await one(ctx, 'SELECT draft, published_version FROM sites WHERE business_id = $1', [businessId]); return { draft: normalizeDoc(s?.draft), published_version: s?.published_version ?? 0 }; }
+    case 'site_template': { const s = await one(ctx, 'SELECT s.draft, s.published_version, t.key AS template_key FROM sites s JOIN site_templates t ON t.id = s.template_id WHERE s.business_id = $1', [businessId]); return { draft: normalizeDoc(s?.draft), published_version: s?.published_version ?? 0, template_key: s?.template_key }; }
     case 'message_template': return (await one(ctx, 'SELECT body FROM message_templates WHERE business_id = $1 AND key = $2', [businessId, ch.key]))?.body ?? null;
     case 'business': { const b = await one(ctx, 'SELECT plan, tags, status FROM businesses WHERE id = $1', [businessId]); return { plan: b.plan, tags: b.tags, status: b.status }; }
   }
@@ -137,6 +152,11 @@ async function applyOne(ctx: Ctx, businessId: string, ch: BulkChange) {
     case 'flag': await setFlag(ctx, { type: 'business', key: businessId }, ch.key, ch.value); return;
     case 'site': await updateSiteDraft(ctx, businessId, ch.patch); if (ch.publish) await publishSite(ctx, businessId, 'Bulk update'); return;
     case 'message_template': await overrideTemplate(ctx, businessId, ch.key, ch.body); return;
+    case 'site_template':
+      await setSiteTemplate(ctx, businessId, ch.template_key);
+      if (ch.palette) await updateSiteDraft(ctx, businessId, { overrides: { theme: { colors: ch.palette } } } as any);
+      if (ch.publish) await publishSite(ctx, businessId, `Bulk template ${ch.template_key}`);
+      return;
     case 'business': {
       const b = await one(ctx, 'SELECT tags FROM businesses WHERE id = $1', [businessId]);
       const tags = [...new Set([...(b.tags as string[]).filter((t) => !(ch.patch.tags_remove ?? []).includes(t)), ...(ch.patch.tags_add ?? [])])];
@@ -158,12 +178,22 @@ async function restoreOne(ctx: Ctx, businessId: string, ch: BulkChange, before: 
       return;
     }
     case 'message_template': await overrideTemplate(ctx, businessId, ch.key, before); return;
+    case 'site_template': {
+      await setSiteTemplate(ctx, businessId, before.template_key);
+      await q(ctx, 'UPDATE sites SET draft = $2 WHERE business_id = $1', [businessId, JSON.stringify(before.draft)]);
+      if (ch.publish) {
+        const v = await one(ctx, 'SELECT content FROM site_versions WHERE business_id = $1 AND version = $2', [businessId, before.published_version]);
+        if (v) { await q(ctx, 'UPDATE sites SET draft = $2 WHERE business_id = $1', [businessId, JSON.stringify(v.content)]); await publishSite(ctx, businessId, 'Bulk rollback'); }
+        await q(ctx, 'UPDATE sites SET draft = $2 WHERE business_id = $1', [businessId, JSON.stringify(before.draft)]);
+      }
+      return;
+    }
     case 'business': await updateBusiness(ctx, businessId, { plan: before.plan, tags: before.tags, status: before.status }); return;
   }
 }
 
 function validateChange(ch: BulkChange) {
-  if (!ch || !['flag', 'site', 'message_template', 'business'].includes((ch as any).kind)) throw badRequest('change.kind must be flag, site, message_template or business');
+  if (!ch || !['flag', 'site', 'site_template', 'message_template', 'business'].includes((ch as any).kind)) throw badRequest('change.kind must be flag, site, site_template, message_template or business');
 }
 
 /** Dry run: per-business before/after and any errors, nothing saved. */

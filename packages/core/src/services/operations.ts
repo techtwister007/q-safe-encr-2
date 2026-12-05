@@ -83,15 +83,18 @@ export async function createLead(ctx: Ctx, businessId: string, input: { name?: s
   return row;
 }
 
-export async function updateLead(ctx: Ctx, businessId: string, id: string, patch: { status?: 'new' | 'contacted' | 'booked' | 'lost'; notes?: string | null; lost_reason?: string | null; interested_item_id?: string | null }) {
+export async function updateLead(ctx: Ctx, businessId: string, id: string, patch: { status?: 'new' | 'contacted' | 'qualified' | 'booked' | 'visited' | 'lost'; notes?: string | null; lost_reason?: string | null; interested_item_id?: string | null; assignee_user_id?: string | null; next_followup_at?: string | null; estimated_value_paise?: number | null; event_date?: string | null }) {
   requirePerm(ctx, businessId, 'leads.write');
   const before = await one(ctx, 'SELECT * FROM leads WHERE id = $1 AND business_id = $2', [id, businessId]);
   if (!before) throw notFound('Lead');
   if (patch.status === 'lost' && !patch.lost_reason?.trim()) throw badRequest('Choose why the lead was lost');
-  const row = await one(ctx, `UPDATE leads SET status = coalesce($3, status), notes = coalesce($4, notes), lost_reason = coalesce($5, lost_reason), interested_item_id = coalesce($6, interested_item_id), last_activity_at = $7 WHERE id = $1 AND business_id = $2 RETURNING *`,
-    [id, businessId, patch.status ?? null, patch.notes ?? null, patch.lost_reason ?? null, patch.interested_item_id ?? null, ctx.now]);
+  const row = await one(ctx, `UPDATE leads SET status = coalesce($3, status), notes = coalesce($4, notes), lost_reason = coalesce($5, lost_reason), interested_item_id = coalesce($6, interested_item_id), last_activity_at = $7,
+      assignee_user_id = CASE WHEN $8::boolean THEN $9::uuid ELSE assignee_user_id END, next_followup_at = CASE WHEN $10::boolean THEN $11::timestamptz ELSE next_followup_at END,
+      estimated_value_paise = coalesce($12, estimated_value_paise), event_date = coalesce($13::date, event_date) WHERE id = $1 AND business_id = $2 RETURNING *`,
+    [id, businessId, patch.status ?? null, patch.notes ?? null, patch.lost_reason ?? null, patch.interested_item_id ?? null, ctx.now,
+      patch.assignee_user_id !== undefined, patch.assignee_user_id ?? null, patch.next_followup_at !== undefined, patch.next_followup_at ?? null, patch.estimated_value_paise ?? null, patch.event_date ?? null]);
   await audit(ctx, { business_id: businessId, action: 'lead.update', entity: 'lead', entity_id: id, before: { status: before.status }, after: { status: row.status } });
-  if (patch.status && patch.status !== before.status) await emit(ctx, businessId, `lead.${patch.status}`, id, {});
+  if (patch.status && patch.status !== before.status) { await emit(ctx, businessId, `lead.${patch.status}`, id, {}); await emit(ctx, businessId, 'lead.stage_changed', id, { stage: patch.status, from: before.status }); }
   return row;
 }
 
@@ -102,11 +105,16 @@ export async function listLeads(ctx: Ctx, businessId: string, f: { status?: stri
 }
 
 /** Leads become 'booked' automatically when that number gets a booking or bill. */
-export async function markLeadsBooked(ctx: Ctx, businessId: string, customerId: string) {
+export async function markLeadsBooked(ctx: Ctx, businessId: string, customerId: string, opts: { visited?: { revenue_paise: number } } = {}) {
   const c = await one(ctx, 'SELECT phone FROM customers WHERE id = $1', [customerId]);
-  const rows = await q(ctx, `UPDATE leads SET status = 'booked', customer_id = $2, last_activity_at = $4 WHERE business_id = $1 AND status IN ('new','contacted') AND (customer_id = $2 OR phone = $3) RETURNING id`,
-    [businessId, customerId, c?.phone ?? '', ctx.now]);
-  for (const r of rows) await emit(ctx, businessId, 'lead.booked', r.id, { customer_id: customerId });
+  // a bill makes an open lead 'visited' (won) with its revenue; a booking makes it 'booked'
+  const to = opts.visited ? 'visited' : 'booked';
+  const from = opts.visited ? ['new', 'contacted', 'qualified', 'booked'] : ['new', 'contacted', 'qualified'];
+  const rows = await q(ctx, `UPDATE leads SET status = $5, customer_id = $2, last_activity_at = $4, next_followup_at = NULL,
+      visited_at = CASE WHEN $5 = 'visited' THEN $4 ELSE visited_at END, revenue_paise = revenue_paise + $7
+    WHERE business_id = $1 AND status = ANY($6) AND (customer_id = $2 OR phone = $3) RETURNING id`,
+    [businessId, customerId, c?.phone ?? '', ctx.now, to, from, opts.visited?.revenue_paise ?? 0]);
+  for (const r of rows) { await emit(ctx, businessId, `lead.${to}`, r.id, { customer_id: customerId }); await emit(ctx, businessId, 'lead.stage_changed', r.id, { stage: to }); }
   return rows.length;
 }
 

@@ -74,6 +74,12 @@ Demo logins:
 | `ALERT_WEBHOOK_URL` | (none) | Slack/Discord/Google Chat webhook for errors, failed jobs and failed backups |
 | `HEALTH_TOKEN` | (none) | Protects `/api/v1/health/deep` |
 | `NODE_ENV` | | `production` turns on the startup safety checks |
+| `WA_ENGINE_INTERVAL_MS` | 5000 | How often the WhatsApp engine runs its send queue and jobs |
+| `XAI_API_KEY`, `XAI_MODEL` | (none) | AI receptionist (Grok). Without them a deterministic fake answers. Optional `XAI_BASE_URL`, `XAI_PRICE_IN_PAISE_PER_MTOK`, `XAI_PRICE_OUT_PAISE_PER_MTOK`; `WA_LLM=fake` forces the fake |
+| `CHATSYNC_BASE_URL` | ChatSync API | Override the ChatSync base URL |
+| `META_WEBHOOK_VERIFY_TOKEN` | (none) | Meta Cloud API webhook verification; optional `META_GRAPH_VERSION`, `META_GRAPH_BASE_URL`, `META_TEMPLATE_LANGUAGE` |
+| `WA_FAKE_LOG` | (none) | `1` prints every message the fake WhatsApp provider "sends" |
+| (per number) | | Provider keys and webhook secrets live in env vars **named** by each number's `api_key_ref` / `webhook_secret_ref`; never in the database |
 
 ## Tests
 
@@ -95,6 +101,17 @@ The tests cover:
 - the HTTP API (auth, CSRF, idempotency, dry-run and approvals);
 - the MCP server.
 
+## Customer app (templates)
+
+Each salon's customers get an installable app and a website in one of the registered templates (today: **Blush** and **Orchid**). The
+agency chooses the template and changes its colours per salon in the Control Centre ("Customer app" tab), uploads a
+Lottie loading animation, and publishes. Customers log in with a code sent on WhatsApp, pick a stylist and a live
+time slot, and pay at the salon. See `docs/UI_TEMPLATES_SPEC.md` and `docs/ADDING_A_TEMPLATE.md`.
+
+Message types sent through the outbox include `login_otp` (customer login code, transactional). Assets (Poppins
+fonts, Lucide icons, the Lottie player) are self-hosted under `apps/server/static`; regenerate with `npm run assets`.
+Visual and layout checks: `npm run visual` (needs the running, seeded server).
+
 ## WhatsApp system integration
 
 The app never sends WhatsApp messages itself. It writes **message requests** to an outbox. VectorScale's WhatsApp system then:
@@ -106,6 +123,25 @@ It uses a key of kind `whatsapp` (`vs_wa_…`). The same key gives:
 
 - inbound endpoints: find/create customer, booking request, lead, consent;
 - the read endpoint `/whatsapp/context`: profile, hours, menu, offers, staff.
+
+## WhatsApp engine
+
+Built into the app (`packages/core/src/wa`, tables in schema `wa`): it consumes the outbox itself and talks to WhatsApp
+through a provider adapter: **ChatSync**, **Meta Cloud API** (direct) or the **fake** provider used by tests and the
+simulator. Providers are swappable per number without downtime, and adding one (WATI, Gupshup…) is one adapter file.
+
+- Send queue with priorities, cheapest route (free inside the 24-hour window, else an approved template), retries,
+  cost logging, quality protection; Mode A (shared VectorScale number) and Mode B (salon's own number).
+- Template library with versions, salon overrides, lint, bulk submit; shared inbox; chatbot flows; AI receptionist
+  (booking mode auto / propose / off); leads; retention journeys; campaigns with hold-outs; catalogue; metrics and
+  the WhatsApp section of the monthly report; operations queue; salon intake form. Every layered feature has a
+  per-salon switch.
+- Staff app: Inbox, WA settings, Simulator, Intake. Try it: `npm run seed -- --reset`, `npm run dev`, log in as the
+  owner and open **Simulator**.
+- MCP: every engine route is a tool; operations playbooks are served as MCP prompts.
+
+Status, what is waiting on keys, and how to plug them in: [docs/WHATSAPP_BUILD_STATUS.md](docs/WHATSAPP_BUILD_STATUS.md).
+Spec: [docs/WHATSAPP_SPEC.md](docs/WHATSAPP_SPEC.md).
 
 ## AI agents (MCP)
 

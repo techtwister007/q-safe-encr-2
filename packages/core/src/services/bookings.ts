@@ -1,6 +1,6 @@
 import { actorLabel, one, q, requirePerm, type Ctx } from '../context.ts';
 import { badRequest, notFound } from '../errors.ts';
-import { addDays, localDate, localTime, normalizePhone, weekday, zonedTime } from '../util.ts';
+import { addDays, friendlyDate, friendlyTime, localDate, localTime, normalizePhone, weekday, zonedTime } from '../util.ts';
 import { audit } from './audit.ts';
 import { emit } from './events.ts';
 import { flags } from './flags.ts';
@@ -80,9 +80,10 @@ async function describe(ctx: Ctx, bookingId: string) {
   const lines = await q(ctx, `SELECT l.*, i.name AS item_name, v.name AS variant_name, s.name AS staff_name FROM booking_lines l JOIN catalogue_items i ON i.id = l.item_id
     LEFT JOIN item_variants v ON v.id = l.variant_id LEFT JOIN staff s ON s.id = l.staff_id WHERE l.booking_id = $1 ORDER BY l.start_at NULLS LAST`, [bookingId]);
   const services = [...new Set(lines.map((l) => l.item_name))].join(', ');
-  const when = b.start_at ? `${localDate(new Date(b.start_at), b.timezone)} ${localTime(new Date(b.start_at), b.timezone)}`
-    : b.requested_slot ? `${b.requested_slot.date} ${b.requested_slot.time ?? b.requested_slot.time_of_day ?? ''}`.trim() : '';
-  return { b, lines, services, when, time: b.start_at ? localTime(new Date(b.start_at), b.timezone) : '' };
+  // customer-facing wording: "Sat 5 Dec at 10 am", never "2026-12-05 10:00"
+  const when = b.start_at ? `${friendlyDate(localDate(new Date(b.start_at), b.timezone))} at ${friendlyTime(localTime(new Date(b.start_at), b.timezone))}`
+    : b.requested_slot ? `${friendlyDate(b.requested_slot.date)} ${b.requested_slot.time ? friendlyTime(b.requested_slot.time) : b.requested_slot.time_of_day ?? ''}`.trim() : '';
+  return { b, lines, services, when, time: b.start_at ? friendlyTime(localTime(new Date(b.start_at), b.timezone)) : '' };
 }
 
 export async function getBooking(ctx: Ctx, businessId: string, id: string) {

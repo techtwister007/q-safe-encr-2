@@ -53,6 +53,8 @@ export async function buildPricingContext(ctx: Ctx, businessId: string, input: O
     if (!o || !o.active) throw badRequest(`Offer code ${input.offer_code} is not valid`);
     if ((o.valid_from && today < o.valid_from) || (o.valid_to && today > o.valid_to)) throw badRequest(`Offer ${o.code} is not valid today`);
     if (o.max_uses != null && o.uses >= o.max_uses) throw badRequest(`Offer ${o.code} has been fully used`);
+    // personal codes (birthday, referral, win-back) work only for the customer they were sent to (spec §23)
+    if (o.customer_id && o.customer_id !== input.customer_id) throw badRequest(`Offer ${o.code} is personal to another customer`);
     offer = o;
   }
   const pc: PricingContext = {
@@ -66,7 +68,7 @@ export async function buildPricingContext(ctx: Ctx, businessId: string, input: O
       member_combines_with_offers: !!f['entitlements.member_combines_with_offers'], commission_enabled: !!f['staff.commission_enabled'],
       loyalty_enabled: !!f['loyalty.enabled'], loyalty: f['loyalty.rule'] as LoyaltyRule, points_balance: loyalty.points, stamps_balance: loyalty.stamps,
       max_discount_percent: f['discounts.max_percent_without_approval'], max_discount_paise: f['discounts.max_paise_without_approval'],
-      offer_min_order_paise: Number(f['offers.min_order_paise'] ?? 0), offer_max_percent: Number(f['offers.max_percent_of_bill'] ?? 100),
+      offer_min_order_paise: Number(f['offers.min_order_paise'] ?? 0), offer_max_percent: Number(f['offers.max_percent_of_bill'] ?? 100), points_max_percent: Number(f['loyalty.max_redeem_percent'] ?? 100),
     },
   };
   return { pc, flags: f, ents };
@@ -212,7 +214,7 @@ export async function createOrder(ctx: Ctx, businessId: string, input: OrderInpu
     await q(ctx, `UPDATE bookings SET status = 'completed', completed_at = $2, order_id = $3, arrived_at = coalesce(arrived_at, $2) WHERE id = $1`, [input.booking_id, ctx.now, order.id]);
     await emit(ctx, businessId, 'booking.completed', input.booking_id, { order_id: order.id });
   }
-  if (input.customer_id) { await refreshCustomerStats(ctx, input.customer_id); await markLeadsBooked(ctx, businessId, input.customer_id); }
+  if (input.customer_id) { await refreshCustomerStats(ctx, input.customer_id); await markLeadsBooked(ctx, businessId, input.customer_id, { visited: { revenue_paise: res.priced.total_paise } }); }
   await audit(ctx, { business_id: businessId, action: 'order.create', entity: 'order', entity_id: order.id, after: { number, total_paise: res.priced.total_paise, discount: res.priced.manual_discount_paise, reason: input.discount?.reason ?? null } });
   await emit(ctx, businessId, 'order.created', order.id, { number, customer_id: input.customer_id ?? null, total_paise: res.priced.total_paise, paid_paise: res.paid, due_paise: res.due });
   await afterOrderMessages(ctx, businessId, order.id, input.customer_id ?? null, res.priced, number);

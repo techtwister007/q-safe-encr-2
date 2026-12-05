@@ -65,7 +65,7 @@ describe('automations', () => {
     expect((await run(T('2027-01-11', '08:00'))).booking_reminder ?? 0).toBe(0);
     expect((await run(T('2027-01-11', '09:30'))).booking_reminder).toBe(1);
     expect((await run(T('2027-01-11', '10:00'))).booking_reminder ?? 0).toBe(0);
-    expect((await msgs('booking_reminder', neha.id))[0].preview_text).toContain('Facial at 12:00 today');
+    expect((await msgs('booking_reminder', neha.id))[0].preview_text).toContain('Facial at 12 pm today');
   });
   it('festival kit drafted ahead of the festival', async () => {
     await run(T('2027-01-12', '10:00'));

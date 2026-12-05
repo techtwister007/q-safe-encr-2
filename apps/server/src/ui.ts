@@ -1,4 +1,6 @@
 import { Hono } from 'hono';
+import { LOOK_JS } from './ui-look.ts';
+import { WA_JS } from './ui-wa.ts';
 
 /**
  * Minimal staff app (functional, intentionally plain: visual design comes later).
@@ -44,7 +46,7 @@ function showLogin(){
   $('#lf').onsubmit = async (e) => { e.preventDefault(); const f = new FormData(e.target); try { await api('POST','/auth/login',{email:f.get('email'), password:f.get('password')}); location.hash=''; location.reload(); } catch(err){ $('#le').textContent = err.message; } };
 }
 function nav(){
-  const tabs = [['counter','Counter',BIZ],['calendar','Calendar',BIZ],['inbox','Inbox',BIZ],['closing','Close day',BIZ&&can('closing.write')],['owner','Owner',BIZ&&can('dashboard.read')],['growth','Growth',BIZ&&can('campaigns.read')],['setup','Setup',BIZ&&can('catalogue.write')],['site','Website',BIZ&&can('site.write')],['agency','Control Centre',AG]].filter(t=>t[2]);
+  const tabs = [['counter','Counter',BIZ],['calendar','Calendar',BIZ],['inbox','Inbox',BIZ],['chats','WhatsApp',BIZ&&can('inbox.read')],['calls','To call',BIZ&&can('inbox.read')],['closing','Close day',BIZ&&can('closing.write')],['owner','Owner',BIZ&&can('dashboard.read')],['growth','Growth',BIZ&&can('campaigns.read')],['setup','Setup',BIZ&&can('catalogue.write')],['site','Website',BIZ&&can('site.write')],['look','Customer app',BIZ&&can('site.write')],['wa','WA settings',BIZ&&can('flags.write_owner')],['sim','Simulator',BIZ&&can('outbox.read')],['intake','Intake',BIZ&&can('business.settings')],['agency','Control Centre',AG],['ops','Ops queue',AG]].filter(t=>t[2]);
   document.body.innerHTML = '<header>' + (ME.businesses.length>1 ? '<select id="bizsel">'+ME.businesses.map(b=>'<option value="'+b.id+'"'+(BIZ&&b.id===BIZ.id?' selected':'')+'>'+h(b.name)+'</option>').join('')+'</select>' : '<b>'+h(BIZ?.name||'VectorScale')+'</b>')
     + tabs.map(t=>'<a href="#'+t[0]+'" data-t="'+t[0]+'">'+t[1]+'</a>').join('') + '<span style="flex:1"></span>'+(BIZ?'<button id="pinsw">Switch user</button>':'')+'<span>'+h(ME.actor.name)+'</span><button id="lo">Log out</button></header><main id="m"></main><div id="toast"></div>';
   $('#lo').onclick = async()=>{ await api('POST','/auth/logout',{}); location.reload(); };
@@ -245,17 +247,19 @@ VIEWS.agency = async (m) => {
   const hs = await api('GET', '/agencies/'+AG.id+'/health'), net = await api('GET', '/agencies/'+AG.id+'/network'), ops = await api('GET', '/agencies/'+AG.id+'/bulk');
   m.innerHTML = '<div class="box"><h2>All clients</h2><span class="kpi">Businesses<b>'+net.businesses+'</b></span><span class="kpi">Sales 30d<b>'+rs(net.sales)+'</b></span><span class="kpi">Bills 30d<b>'+net.bills+'</b></span><span class="kpi">Messages sent<b>'+net.messages.sent+'</b></span><span class="kpi">Failed<b>'+net.messages.failed+'</b></span>'
     + '<table><tr><th><input type="checkbox" id="all"></th><th>Client</th><th>Plan</th><th>Health</th><th>7d sales</th><th>Onboarding</th><th>Alerts</th></tr>'+hs.map(r=>'<tr><td><input type="checkbox" data-b="'+r.id+'"></td><td><a href="#" data-open="'+r.id+'">'+h(r.name)+'</a><br><span class="muted">'+h(r.tags.join(', '))+'</span></td><td>'+h(r.plan)+'</td><td>'+r.health_score+'</td><td>'+rs(r.sales_7d)+'</td><td>'+r.onboarding_percent+'%</td><td>'+r.alerts.map(a=>'<span class="badge warn">'+h(a)+'</span>').join('')+'</td></tr>').join('')+'</table></div>'
-    + '<div class="box"><h2>Change many at once</h2><p class="muted">Selected rows, or everything if none selected. Always preview first.</p><div class="row"><select id="bk"><option value="flag">Setting</option><option value="site">Website (draft patch JSON)</option><option value="message_template">Message wording</option><option value="business">Plan/tags/status</option></select><input id="bkey" placeholder="key (setting / template key)"><input id="bval" placeholder="value JSON" style="flex:1"><label><input type="checkbox" id="bpub"> publish</label><button class="sec" id="bprev">Preview</button><button id="bapp">Apply</button></div><pre id="bout" style="display:none"></pre>'
+    + '<div class="box"><h2>Change many at once</h2><p class="muted">Selected rows, or everything if none selected. Always preview first.</p><div class="row"><select id="bk"><option value="flag">Setting</option><option value="site_template">Template and colours</option><option value="site">Website (draft patch JSON)</option><option value="message_template">Message wording</option><option value="business">Plan/tags/status</option></select><input id="bkey" placeholder="key (setting / template key)"><input id="bval" placeholder="value JSON" style="flex:1"><label><input type="checkbox" id="bpub"> publish</label><button class="sec" id="bprev">Preview</button><button id="bapp">Apply</button></div><pre id="bout" style="display:none"></pre>'
     + '<h3>History</h3><table>'+ops.map(o=>'<tr><td>'+h(new Date(o.created_at).toLocaleString('en-IN'))+'</td><td>'+h(o.kind)+'</td><td><code>'+h(JSON.stringify(o.changes))+'</code></td><td>'+h(o.status)+'</td><td>'+(o.status==='applied'?'<button class="warn" data-rbk="'+o.id+'">Roll back</button>':'')+'</td></tr>').join('')+'</table></div>';
   $('#all').onchange = (e)=>m.querySelectorAll('[data-b]').forEach(c=>c.checked=e.target.checked);
   m.querySelectorAll('[data-open]').forEach(a=>a.onclick=(e)=>{ e.preventDefault(); localStorage.vsBiz=a.dataset.open; location.hash='owner'; location.reload(); });
   const req = () => { const ids=[...m.querySelectorAll('[data-b]:checked')].map(c=>c.dataset.b); const kind=$('#bk').value, key=$('#bkey').value, raw=$('#bval').value; const val = raw===''?null:JSON.parse(raw);
-    const change = kind==='flag'?{kind,key,value:val}:kind==='site'?{kind,patch:val,publish:$('#bpub').checked}:kind==='message_template'?{kind,key,body:val}:{kind,patch:val};
+    const change = kind==='site_template'?Object.assign({kind},val):kind==='flag'?{kind,key,value:val}:kind==='site'?{kind,patch:val,publish:$('#bpub').checked}:kind==='message_template'?{kind,key,body:val}:{kind,patch:val};
     return {filter: ids.length?{business_ids:ids}:{}, change}; };
   $('#bprev').onclick = ()=>guard(async()=>{ const r = await api('POST','/agencies/'+AG.id+'/bulk/preview', req()); $('#bout').style.display='block'; $('#bout').textContent = JSON.stringify(r, null, 1); });
   $('#bapp').onclick = ()=>guard(async()=>{ if (!confirm('Apply to all selected businesses?')) return; const r = await api('POST','/agencies/'+AG.id+'/bulk/apply', req()); toast('Applied '+r.applied+', failed '+r.failed); VIEWS.agency(m); });
   m.querySelectorAll('[data-rbk]').forEach(b=>b.onclick=()=>guard(async()=>{ if (confirm('Roll back this change everywhere?')) { await api('POST','/agencies/'+AG.id+'/bulk/'+b.dataset.rbk+'/rollback'); VIEWS.agency(m); } }));
 };
+${WA_JS}
+${LOOK_JS}
 boot();
 `;
 

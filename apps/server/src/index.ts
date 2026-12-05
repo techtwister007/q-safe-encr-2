@@ -23,6 +23,8 @@ function startJobs() {
   setInterval(webhooks, 30000);
   setInterval(cleanup, 60 * 60000);
   setTimeout(automations, 5000);
+  // WhatsApp engine: inbound events, outbox pull, send queue and its periodic jobs (every few seconds)
+  core.wa.startEngineLoop();
 }
 
 async function main() {

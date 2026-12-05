@@ -6,7 +6,7 @@ export const BUSINESS_PERMISSIONS = [
   'feedback.write', 'campaigns.read', 'campaigns.write', 'campaigns.approve', 'dashboard.read',
   'flags.write_owner', 'flags.write', 'site.read', 'site.write', 'links.write', 'outbox.read', 'outbox.write',
   'consent.write', 'users.write', 'audit.read', 'approvals.decide', 'data.import', 'data.export',
-  'reports.write', 'reputation.write', 'whatsapp',
+  'reports.write', 'reputation.write', 'whatsapp', 'inbox.read', 'inbox.write',
 ] as const;
 export type Permission = (typeof BUSINESS_PERMISSIONS)[number];
 
@@ -18,7 +18,7 @@ export type BusinessRole = 'owner' | 'manager' | 'receptionist' | 'staff';
 const RECEPTION: Permission[] = [
   'business.read', 'catalogue.read', 'customers.read', 'customers.write', 'customers.phone', 'billing.read', 'billing.write',
   'ledger.sell', 'bookings.read', 'bookings.write', 'closing.write', 'leads.read', 'leads.write', 'feedback.read',
-  'feedback.write', 'site.read', 'outbox.read', 'consent.write',
+  'feedback.write', 'site.read', 'outbox.read', 'consent.write', 'inbox.read', 'inbox.write',
 ];
 
 export const ROLE_PERMISSIONS: Record<BusinessRole, Permission[]> = {

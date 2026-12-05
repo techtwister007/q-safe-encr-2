@@ -10,6 +10,8 @@ import { emit } from './events.ts';
 import { flags } from './flags.ts';
 import { enqueueMessage } from './messaging.ts';
 import { customerLinks, shortBase, siteBase } from './urls.ts';
+import { validateLottie } from './lottie.ts';
+import { waLink } from '../wa/chatlinks.ts';
 
 // ───────── Smart links (NFC cards, QR standees, printed codes) ─────────
 export const TAP_BUTTONS = ['review', 'instagram', 'card', 'pay', 'book', 'whatsapp', 'contact', 'prices', 'map', 'site'] as const;
@@ -75,7 +77,8 @@ export async function tapButtons(ctx: Ctx, businessId: string, link: any) {
     card: { label: 'My card & points', href: `${base}/card` },
     pay: { label: 'Pay by UPI', href: p.upi_id ? `upi://pay?pa=${encodeURIComponent(p.upi_id)}&pn=${encodeURIComponent(b.name)}&cu=INR` : null },
     book: { label: 'Book an appointment', href: f['booking_requests.enabled'] ? `${base}/book` : null },
-    whatsapp: { label: 'Chat on WhatsApp', href: wa ? `https://wa.me/${wa}` : null },
+    // tagged with the placement, so chats from this card or QR are counted under it in lead reports
+    whatsapp: { label: 'Chat on WhatsApp', href: wa ? waLink(wa, 'Hi!', `tap-${link?.placement ?? 'page'}`) : null },
     contact: { label: 'Call us', href: p.phone ? `tel:${p.phone}` : null },
     prices: { label: 'Services & prices', href: `${base}#services` },
     map: { label: 'Directions', href: p.map_url ?? (p.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${p.address}`)}` : null) },
@@ -163,7 +166,7 @@ export async function businessForHost(ctx: Ctx, host: string) {
 }
 
 // ───────── Media ─────────
-const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg' };
+const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'application/json': 'json' };
 export const MEDIA_MAX_BYTES = 15 * 1024 * 1024; // phone photos; compressed on upload
 export function mediaDir() { return process.env.MEDIA_DIR ?? path.resolve(process.cwd(), 'data/media'); }
 
@@ -181,17 +184,18 @@ const MEDIA_WIDTHS = [480, 960, 1920];
 export async function saveMedia(ctx: Ctx, businessId: string, input: { filename: string; mime: string; data: Buffer | string }) {
   requirePerm(ctx, businessId, 'site.write');
   const ext = MEDIA_TYPES[input.mime];
-  if (!ext) throw badRequest('Only JPEG, PNG, WebP, GIF or SVG images');
+  if (!ext) throw badRequest('Only JPEG, PNG, WebP, GIF or SVG images, or a Lottie JSON animation');
   const buf = typeof input.data === 'string' ? Buffer.from(input.data.replace(/^data:[^,]+,/, ''), 'base64') : input.data;
   if (!buf.length) throw badRequest('Empty file');
   if (buf.length > MEDIA_MAX_BYTES) throw badRequest(`Image must be under ${MEDIA_MAX_BYTES / 1024 / 1024} MB`);
   if (ext === 'svg' && /<script|on\w+\s*=|javascript:/i.test(buf.toString('utf8'))) throw badRequest('SVG cannot contain scripts');
+  if (ext === 'json') validateLottie(buf);
   const row = await one(ctx, `INSERT INTO media_assets (business_id, filename, mime, size, original_size, storage_key, created_at) VALUES ($1,$2,$3,$4,$4,'',$5) RETURNING *`,
     [businessId, input.filename.slice(0, 200), input.mime, buf.length, ctx.now]);
   const files: { key: string; data: Buffer }[] = [];
   let variants: { width: number; key: string; size: number }[] = [];
   let mime = input.mime, width: number | null = null, height: number | null = null, key: string;
-  if (ext === 'gif' || ext === 'svg') {
+  if (ext === 'gif' || ext === 'svg' || ext === 'json') {
     key = `${businessId}/${row.id}.${ext}`;
     files.push({ key, data: buf });
   } else {
