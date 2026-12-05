@@ -74,11 +74,26 @@ Keys are never stored in the database or the repository: a number stores only th
 | Waiting for | How to plug it in |
 |---|---|
 | **ChatSync API key** | Put the key in an env var on the server (e.g. `CHATSYNC_KEY_GLAMOUR`). `wa_register_number` {mode: 'B', provider: 'chatsync', business_id, display_phone, phone_number_id, api_key_ref: 'CHATSYNC_KEY_GLAMOUR', status: 'pending'}. `CHATSYNC_BASE_URL` overrides the API base. |
-| **ChatSync webhook** | Point ChatSync at `POST /api/v1/wa/webhooks/{number_id}`; put the shared secret in an env var and set `webhook_secret_ref`. Once ChatSync confirms the payload and signature, finish `parseWebhook` / `verifyWebhook` in `packages/core/src/wa/providers/chatsync.ts` and add a recorded fixture. Until then the recovery poller (Subscriber List + Get Conversation) picks up inbound messages. |
+| **ChatSync webhook** | Built from ChatSync's help docs (see "ChatSync webhook setup" below). Needs only a random secret in an env var (`webhook_secret_ref`) and the URLs pasted into ChatSync. |
 | **Mode A shared number** | A platform admin registers it with `wa_register_number` {mode: 'A', provider, display_phone, phone_number_id, api_key_ref} and no `business_id`. Salons on `messaging.whatsapp_mode = shared` use it at once. |
 | **Grok key** | Set `XAI_API_KEY` and `XAI_MODEL` (optional `XAI_BASE_URL`, `XAI_PRICE_IN_PAISE_PER_MTOK`, `XAI_PRICE_OUT_PAISE_PER_MTOK`). Without them the deterministic fake answers. `WA_LLM=fake` forces the fake. |
 | **Meta Cloud API (direct)** | Register with provider `meta`, key in an env var; `META_WEBHOOK_VERIFY_TOKEN` for the GET verification, optional `META_GRAPH_VERSION`, `META_GRAPH_BASE_URL`, `META_TEMPLATE_LANGUAGE`. |
 | **Meta templates** | Once a real number is connected: `wa_submit_templates` (one salon) or `wa_bulk_submit_templates` (dry run first), then watch `wa_template_status`. The `template_status` job syncs statuses. |
+
+## ChatSync webhook setup
+From help.chatsyncs.com/docs/webhooks and /docs/webhook-message-status-events (read 2026-12-05). ChatSync sends its own flat JSON (not Meta's format), per bot, with no signature.
+
+1. Make a long random secret and put it in an env var on the server, e.g. `CHATSYNC_HOOK_GLAMOUR=<random 32+ chars>`. Set the number's `webhook_secret_ref` to `CHATSYNC_HOOK_GLAMOUR` (`wa_update_number`).
+2. In ChatSync: Chatbot Manager → the salon's bot → Bot Settings → **Webhook**. Turn on and paste the same URL into each of these:
+   - **Incoming Message** (customer messages);
+   - **Message Status Change** (sent / delivered / read / failed with `failed_reason`);
+   - **Outgoing Message**, only if staff also reply from the ChatSync inbox or the phone (coexistence). Our own sends are recognised by `wa_message_id` and ignored; anything else pauses the bot like a phone reply. ChatSync does not include the text, so the thread shows a placeholder line;
+   - leave **Conversation Status Change** off (not used).
+
+   URL: `https://<your domain>/api/v1/wa/webhooks/<number id>/<secret>`. Then click **Publish Changes**.
+3. Send "hi" from a test phone: the reply comes from the engine, and the thread appears in Inbox.
+
+Mapping: incoming `user_message` → a text message (a button tap arrives as its title and is matched back to the button we sent in the last 24 h); `webhook_type: message_status_change` → status (`failed_reason` codes 131049 / 131026 / 131047 map to marketing refused / not on WhatsApp / window closed); de-duplicated by `wa_message_id` (+ status). Contacts without a phone (`chat_id` "BD.…") are skipped. The parser is `parseChatSyncEvent` in `packages/core/src/wa/providers/chatsync.ts`.
 
 ## Running the simulator
 ```bash
@@ -95,7 +110,7 @@ Log in to the staff app as `owner@glamour.in`, open **Simulator**, type as a cus
 5. **Unroutable messages on the shared number** (a phone no Mode A salon knows): logged as an event, no reply.
 6. **Booking reminder buttons**: Confirm / Reschedule / Cancel (3-button limit); "Running late" is understood as text.
 7. **Default AI booking mode `propose`** (the spec leaves the default open; the safer choice until a salon picks).
-8. **ChatSync webhook placeholder**: accepts an HMAC-SHA256 of the raw body (`x-chatsync-signature` or `x-hub-signature-256`) and Meta's payload shape; rejects everything when no secret is configured.
+8. **ChatSync webhook authentication by URL token**: ChatSync's webhooks are unsigned and have no secret or header setting, so the secret is part of the URL (`/wa/webhooks/{number_id}/{token}`), compared in constant time. An HMAC signature is also accepted in case ChatSync adds one. Status and incoming events carry nothing more we could verify; the worst a leaked URL allows is fake inbound chats or statuses for that one salon. Rotate by changing the env var and the URL in ChatSync.
 9. **Fixed a core bug**: agency settings and the agency alert number lookup failed under forced RLS when the database owner is not a superuser (migration 005).
 10. **Bridal party**: the bride gets a share link for her party to book; we never message people who have not contacted the salon.
 11. **Stylist modes for the app**: `stylists.mode` balanced / customer picks / off is enforced in booking (`claimSlot`); the customer app's stylist picker should hide or show itself from the same flag (left to the UI session).
@@ -106,7 +121,7 @@ Log in to the staff app as `owner@glamour.in`, open **Simulator**, type as a cus
 
 ## Known gaps
 - PWA push notifications are not built (WhatsApp only).
-- ChatSync's webhook payload and signature are not documented by ChatSync (their developer site, checked 2026-12-05, has no webhook page). Subscriber field names are now confirmed from their Developer API docs (`chat_id`, `first_name`, … no last-message time) and the recovery poller follows them.
+- ChatSync documents only a text example for incoming messages. Button taps are assumed to arrive as their title (matched back to the button); images, documents and locations are not described and are not handled until a real capture shows their shape (the recovery poller, which reads Meta's format, still sees them). Whether ChatSync posts one object or an array is not documented: both are accepted. `status_time` is read as IST. Confirm all of this on a live capture. Subscriber field names are confirmed from the Developer API docs and the recovery poller follows them.
 - Voice notes are stored and shown but not transcribed.
 - Link clicks in messages are not tracked (bookings are the measure).
 - The customer app's stylist picker does not read `stylists.mode` yet (UI session).

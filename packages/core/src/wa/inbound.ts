@@ -100,6 +100,14 @@ async function handleEvent(ctx: Ctx, numberId: string, e: InboundEvent): Promise
 /** Coexistence echo: the owner replied from the WhatsApp Business app. Shown in the thread, pauses the bot, never triggers it. */
 async function handleEcho(ctx: Ctx, n: NumberRow, e: Extract<InboundEvent, { type: 'echo' }>) {
   if (!n.business_id) return null;
+  // providers that report every outgoing message (ChatSync's "outgoing message" webhook) include our own sends:
+  // known by provider id, or still in flight (sent in the last 2 minutes, provider id not saved yet)
+  const ours = await one(ctx, `SELECT m.id FROM wa.messages m JOIN wa.conversations c ON c.id = m.conversation_id
+    WHERE m.number_id = $1 AND m.direction = 'out' AND (m.provider_message_id = $2
+      OR (m.provider_message_id IS NULL AND c.phone = $3 AND m.source <> 'phone' AND m.status IN ('queued','sending')
+        AND coalesce(m.next_attempt_at, m.created_at) BETWEEN $4::timestamptz - interval '10 minutes' AND $4::timestamptz))
+    LIMIT 1`, [n.id, e.provider_message_id, e.to, ctx.now]);
+  if (ours) return n.business_id;
   const conv = await conversationFor(ctx, n.business_id, e.to, n.id);
   await addMessage(ctx, { business_id: n.business_id, conversation_id: conv.id, number_id: n.id, direction: 'out', source: 'phone', body: e.body, status: 'sent', provider_message_id: e.provider_message_id, category: 'service', sent_by: { type: 'phone', name: 'Sent from phone' }, created_at: new Date(e.at) });
   const hours = Number((await flags(ctx, n.business_id))['whatsapp.handover_pause_hours'] ?? 12);
@@ -122,7 +130,38 @@ export function messageText(m: InboundMessage): string {
   }
 }
 
+/**
+ * Providers that pass a button tap on as plain text (ChatSync's flat webhook sends only the title) lose the button id.
+ * Match the text to a button of our latest messages to this phone (last 24 h): interactive buttons give their id back;
+ * template quick replies give the title as id, as Meta does.
+ */
+async function recoverButton(ctx: Ctx, numberId: string, phone: string, text: string): Promise<InboundMessage | null> {
+  const t = text.trim().toLowerCase();
+  if (!t || t.length > 25) return null;
+  const rows = await q(ctx, `SELECT m.payload FROM wa.messages m JOIN wa.conversations c ON c.id = m.conversation_id
+    WHERE m.number_id = $1 AND c.phone = $2 AND m.direction = 'out' AND m.created_at > $3::timestamptz - interval '24 hours'
+    ORDER BY m.created_at DESC LIMIT 3`, [numberId, phone, ctx.now]);
+  for (const r of rows) {
+    const render = r.payload?.render;
+    if (render?.kind === 'buttons') {
+      const b = (render.buttons ?? []).find((x: any) => String(x.title).trim().toLowerCase() === t);
+      if (b) return { kind: 'button', id: String(b.id), title: String(b.title) };
+    }
+    const key = r.payload?.template?.key;
+    if (key) {
+      const tpl = await one(ctx, `SELECT buttons FROM wa.templates WHERE key = $1 AND jsonb_path_exists(buttons, '$[*] ? (@.type == "quick_reply")') LIMIT 1`, [key]);
+      const b = (tpl?.buttons ?? []).find((x: any) => x.type === 'quick_reply' && String(x.text).trim().toLowerCase() === t);
+      if (b) return { kind: 'button', id: String(b.text), title: String(b.text) };
+    }
+  }
+  return null;
+}
+
 async function handleMessage(ctx: Ctx, n: NumberRow, e: Extract<InboundEvent, { type: 'message' }>): Promise<string | null> {
+  if (e.message.kind === 'text' && n.provider === 'chatsync') {
+    const b = await recoverButton(ctx, n.id, e.from, e.message.text);
+    if (b) e = { ...e, message: b };
+  }
   let text = messageText(e.message);
   const buttonId = e.message.kind === 'button' ? e.message.id : null;
   let businessId = n.business_id;

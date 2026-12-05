@@ -247,22 +247,68 @@ export class ChatSyncProvider implements WhatsAppProvider {
   }
 
   /**
-   * Webhook signature. ChatSync confirmed a webhook exists but has not yet shared its format: until then we accept an
-   * HMAC-SHA256 of the raw body in `x-chatsync-signature` (hex) or Meta's `x-hub-signature-256: sha256=<hex>`, keyed by
-   * the secret in the env var named by the number's `webhook_secret_ref`. Without a secret nothing is accepted.
+   * Webhook authentication. ChatSync's bot webhooks (Bot Settings → Webhook) are not signed and have no secret or
+   * custom-header setting (help.chatsyncs.com/docs/webhooks, checked 2026-12-05). So the URL itself carries a secret:
+   * `/api/v1/wa/webhooks/{number_id}/{token}` (or `?token=`), compared in constant time with the value of the env var
+   * named by the number's `webhook_secret_ref`. If ChatSync later signs requests, an HMAC-SHA256 of the raw body in
+   * `x-chatsync-signature` (hex) or `x-hub-signature-256: sha256=<hex>` is accepted too. No secret: nothing accepted.
    */
   verifyWebhook(number: NumberRef, rawBody: string, headers: Record<string, string>) {
     const secret = number.webhook_secret_ref ? this.env[number.webhook_secret_ref] : undefined;
     if (!secret) return false;
+    const same = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+    const urlToken = headers['x-vs-url-token'] ?? '';
+    if (urlToken && same(urlToken, secret)) return true;
     const expected = crypto.createHmac('sha256', secret).update(rawBody).digest('hex');
     const got = (headers['x-chatsync-signature'] ?? headers['x-hub-signature-256'] ?? '').replace(/^sha256=/, '');
-    return got.length === expected.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected));
+    return !!got && same(got, expected);
   }
 
-  /** Placeholder parser: assumes ChatSync forwards Meta's webhook shape. Finish once ChatSync sends the real format. */
+  /** ChatSync's own flat payloads (one object or an array of them); Meta-shaped bodies are understood as well. */
   parseWebhook(_number: NumberRef, rawBody: string): InboundEvent[] {
-    return parseMetaWebhook(JSON.parse(rawBody));
+    const body = JSON.parse(rawBody);
+    return (Array.isArray(body) ? body : [body]).flatMap((item: any) => (item?.entry ? parseMetaWebhook(item) : parseChatSyncEvent(item)));
   }
+}
+
+/** ChatSync times ("2026-08-20 02:15:05") are in the account's local time: Indian accounts, so IST unless a zone is given. */
+function csTime(v: unknown): string {
+  if (!v) return new Date().toISOString();
+  const s = String(v).trim();
+  const d = new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s.replace(' ', 'T')}+05:30`);
+  return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+/**
+ * One ChatSync bot-webhook event (help.chatsyncs.com/docs/webhooks, /docs/webhook-message-status-events). All carry
+ * whatsapp_bot_id, subscriber_id, chat_id (phone digits, or "BD.…" without a phone), first_name, wa_message_id.
+ * - message status change: webhook_type "message_status_change", message_status, status_time, failed_reason;
+ * - conversation status change: event "conversation.*", action (resolved/reopen/archived/blocked…): not used;
+ * - incoming message: user_message (text only: a button tap arrives as its title, matched back to the button later);
+ * - outgoing message: the same fields without user_message. The text is not included. Ours are recognised by
+ *   wa_message_id; anything else was sent from the ChatSync inbox or the phone and is treated like an echo.
+ */
+export function parseChatSyncEvent(e: any): InboundEvent[] {
+  if (!e || typeof e !== 'object') return [];
+  const id = String(e.wa_message_id ?? '');
+  const chat = String(e.chat_id ?? '').replace(/^\+/, '');
+  const phone = /^\d{8,15}$/.test(chat) ? e164(chat) : null;
+  if (e.webhook_type === 'message_status_change') {
+    const status = String(e.message_status ?? '').toLowerCase();
+    if (!id || !['sent', 'delivered', 'read', 'failed'].includes(status)) return [];
+    const reason = e.failed_reason ? String(e.failed_reason) : null;
+    const code: ProviderErrorCode | null = status !== 'failed' ? null : !reason ? 'invalid_request'
+      : /131049|healthy ecosystem|marketing/i.test(reason) ? 'marketing_refused' : /131026|undeliverable|not.*whatsapp/i.test(reason) ? 'not_on_whatsapp'
+      : /131047|24.hour|re-?engagement/i.test(reason) ? 'window_closed' : /131056|130429|rate|throughput/i.test(reason) ? 'rate_limited' : mapChatSyncError(reason);
+    return [{ type: 'status', event_id: `st:${id}:${status}`, provider_message_id: id, status: status as any, at: csTime(e.status_time), error_code: code, error: reason }];
+  }
+  if (e.event || e.action) return [];
+  if (!phone || !id) return [];
+  if (e.user_message != null) {
+    const name = [e.first_name, e.last_name].filter(Boolean).join(' ').trim() || null;
+    return [{ type: 'message', event_id: id, from: phone, name, at: csTime(e.status_time ?? e.created_at), message: { kind: 'text', text: String(e.user_message) }, reply_to: null, referral: null }];
+  }
+  return [{ type: 'echo', event_id: `echo:${id}`, to: phone, at: csTime(e.status_time ?? e.created_at), body: '(sent from the ChatSync inbox or the phone; text not shared by ChatSync)', provider_message_id: id }];
 }
 
 function safeRaw(json: any) {

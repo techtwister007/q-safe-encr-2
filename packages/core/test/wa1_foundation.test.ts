@@ -121,6 +121,28 @@ describe('ChatSync adapter (recorded responses)', () => {
     expect(evs[0]).toMatchObject({ message: { kind: 'button', id: 'act:confirm:b1' }, reply_to: 'wamid.OUT1' });
     expect(evs[2]).toMatchObject({ status: 'failed', error_code: 'marketing_refused' });
   });
+  it('ChatSync flat webhooks (help.chatsyncs.com/docs/webhooks): URL token, incoming, status, outgoing, conversation, arrays', () => {
+    const p = new ChatSyncProvider(fetch, env);
+    const common = { whatsapp_bot_name: 'Glamour', whatsapp_bot_id: 419957, subscriber_id: '919800000001-419957', label_names: '', first_name: 'Riya', chat_id: '919800000001', whatsapp_bot_username: '+91 90000 00000' };
+    const body = JSON.stringify({ ...common, wa_message_id: 'wamid.HBgIN1', user_message: 'Hi', custom_fields: { Phone_Number: '919800000001', custom_fields: { city: 'Mumbai' } } });
+    expect(p.verifyWebhook(csNumber, body, { 'x-vs-url-token': 'hook-secret' })).toBe(true);
+    expect(p.verifyWebhook(csNumber, body, { 'x-vs-url-token': 'hook-secreT' })).toBe(false);
+    expect(p.verifyWebhook(csNumber, body, {})).toBe(false);
+    expect(p.verifyWebhook({ ...csNumber, webhook_secret_ref: null }, body, { 'x-vs-url-token': 'hook-secret' })).toBe(false);
+    expect(p.parseWebhook(csNumber, body)).toEqual([expect.objectContaining({ type: 'message', event_id: 'wamid.HBgIN1', from: '+919800000001', name: 'Riya', message: { kind: 'text', text: 'Hi' } })]);
+    const status = { ...common, wa_message_id: 'wamid.HBgOUT1', webhook_type: 'message_status_change', message_status: 'failed', status_time: '2026-12-04 11:30:05', failed_reason: '(#131026) Message Undeliverable' };
+    const [st] = p.parseWebhook(csNumber, JSON.stringify(status));
+    expect(st).toMatchObject({ type: 'status', event_id: 'st:wamid.HBgOUT1:failed', provider_message_id: 'wamid.HBgOUT1', status: 'failed', error_code: 'not_on_whatsapp', at: '2026-12-04T06:00:05.000Z' });
+    const evs = p.parseWebhook(csNumber, JSON.stringify([
+      { ...common, wa_message_id: 'wamid.HBgOUT2' }, // outgoing: no text, no user_message
+      { ...common, wa_message_id: '', label_names: '', event: 'conversation.resolved', action: 'resolved', action_status: '1', agent_name: 'Asha', changed_at: '2026-12-04 11:31:00' },
+      { ...common, chat_id: 'BD.2035698430387918', wa_message_id: 'wamid.HBgX', user_message: 'from a contact without a phone' },
+      { ...status, message_status: 'read', failed_reason: null },
+    ]));
+    expect(evs.map((e) => e.type)).toEqual(['echo', 'status']);
+    expect(evs[0]).toMatchObject({ event_id: 'echo:wamid.HBgOUT2', to: '+919800000001', provider_message_id: 'wamid.HBgOUT2' });
+    expect(evs[1]).toMatchObject({ status: 'read', error_code: null });
+  });
 });
 
 describe('engine with the fake provider', () => {
@@ -297,6 +319,49 @@ describe('engine with the fake provider', () => {
     const n = await sys((ctx) => wa.getNumber(ctx, own.id));
     expect(wa.marketingPerMinute(n, at(51))).toBe(Math.floor(n.per_minute / 2));
     await sys((ctx) => wa.setNumberQuality(ctx, own.id, 'GREEN'), at(52));
+  });
+
+  it('ChatSync number end to end: URL token, button tap sent as text is matched back, own sends are not echoes', async () => {
+    const own = (await sys((ctx) => wa.numberForBusiness(ctx, A())))!;
+    const cs = new ChatSyncProvider(fetch, env);
+    // sends go to the fake; webhooks are read the ChatSync way (the fake still opens its window on a customer message)
+    class CsOverFake extends wa.FakeProvider {
+      verifyWebhook = cs.verifyWebhook.bind(cs);
+      parseWebhook = (n: any, raw: string) => { const evs = cs.parseWebhook(n, raw); for (const e of evs) if (e.type === 'message') fakeWa.noteInbound(n.id, e.from, new Date(e.at)); return evs; };
+    }
+    wa.setProviderOverride((n) => (n.provider === 'chatsync' ? new CsOverFake() : null));
+    await sys((ctx) => q(ctx, `UPDATE wa.numbers SET provider = 'chatsync', webhook_secret_ref = 'CS_TEST_HOOK' WHERE id = $1`, [own.id]));
+    process.env.CS_TEST_HOOK = 'hook-secret';
+    try {
+      const phone = '+919800000299';
+      const flat = (o: Record<string, unknown>) => JSON.stringify({ whatsapp_bot_id: 419957, subscriber_id: `919800000299-419957`, first_name: 'Kavya', chat_id: '919800000299', status_time: '2026-12-04 12:30:00', ...o });
+      const send = async (body: string, now: Date) => { await wa.receiveWebhook(own.id, body, { 'x-vs-url-token': 'hook-secret' }, now); await run(now); };
+      await expect(wa.receiveWebhook(own.id, flat({ wa_message_id: 'wamid.K0', user_message: 'hi' }), {}, at(60))).rejects.toThrow(/signature/);
+      await send(flat({ wa_message_id: 'wamid.K1', user_message: 'hi' }), at(60));
+      const outs = await outFor(A(), phone);
+      const withButtons = [...outs].reverse().find((m: any) => m.payload?.render?.kind === 'buttons');
+      expect(withButtons, 'the bot greets with buttons').toBeTruthy();
+      const btn = withButtons.payload.render.buttons[0];
+      // ChatSync reports our own send as an "outgoing message": not an echo, the bot is not paused
+      await send(flat({ wa_message_id: withButtons.provider_message_id }), at(61));
+      let conv = await sys((ctx) => one(ctx, 'SELECT * FROM wa.conversations WHERE business_id = $1 AND phone = $2', [A(), phone]));
+      expect(conv.bot_paused_until).toBeNull();
+      // the tap arrives as plain text (the title): matched back to the button id
+      await send(flat({ wa_message_id: 'wamid.K2', user_message: btn.title }), at(62));
+      const tap = await sys((ctx) => one(ctx, `SELECT kind, payload FROM wa.messages WHERE provider_message_id = 'wamid.K2'`));
+      expect(tap.kind).toBe('button');
+      expect(tap.payload.message).toEqual({ kind: 'button', id: btn.id, title: btn.title });
+      // status for our message
+      await send(flat({ wa_message_id: withButtons.provider_message_id, webhook_type: 'message_status_change', message_status: 'read', status_time: '2026-12-04 12:33:00' }), at(63));
+      expect((await sys((ctx) => one(ctx, 'SELECT status FROM wa.messages WHERE id = $1', [withButtons.id]))).status).toBe('read');
+      // a message sent from the ChatSync inbox or the phone (unknown id) pauses the bot
+      await send(flat({ wa_message_id: 'wamid.FROMPHONE' }), at(64));
+      conv = await sys((ctx) => one(ctx, 'SELECT * FROM wa.conversations WHERE business_id = $1 AND phone = $2', [A(), phone]));
+      expect(conv.bot_paused_until).not.toBeNull();
+    } finally {
+      await sys((ctx) => q(ctx, `UPDATE wa.numbers SET provider = 'fake', webhook_secret_ref = NULL WHERE id = $1`, [own.id]));
+      wa.setProviderOverride(null);
+    }
   });
 
   it('cost is logged per message from the price table', async () => {

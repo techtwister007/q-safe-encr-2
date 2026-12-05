@@ -141,16 +141,22 @@ export function createApp() {
     return c.text('forbidden', 403);
   });
   // WhatsApp provider webhook (raw body for the signature check; acknowledged fast, processed right after)
-  api.post('/wa/webhooks/:number_id', async (c) => {
-    const id = c.req.param('number_id');
+  // ChatSync's webhooks are unsigned: the secret rides in the URL (/wa/webhooks/{number_id}/{token} or ?token=)
+  const waHook = async (c: Context<Env>) => {
+    const id = c.req.param('number_id')!;
     if (!z.string().uuid().safeParse(id).success) return c.json({ error: { code: 'not_found', message: 'Unknown number' } }, 404);
     if (!await rateLimit(`wa-hook:${id}`, 3000, 60000)) return c.json({ error: { code: 'rate_limited', message: 'Slow down' } }, 429);
     const raw = await c.req.text();
-    const headers = Object.fromEntries([...c.req.raw.headers.entries()].map(([k, v]) => [k.toLowerCase(), v]));
+    const headers: Record<string, string> = Object.fromEntries([...c.req.raw.headers.entries()].map(([k, v]) => [k.toLowerCase(), v]));
+    delete headers['x-vs-url-token'];
+    const urlToken = c.req.param('token') ?? c.req.query('token');
+    if (urlToken) headers['x-vs-url-token'] = urlToken;
     const r = await core.wa.receiveWebhook(id, raw, headers);
     core.wa.kickEngine();
     return c.json({ ok: true, ...r });
-  });
+  };
+  api.post('/wa/webhooks/:number_id', waHook);
+  api.post('/wa/webhooks/:number_id/:token', waHook);
 
   for (const r of routes) mount(api, r);
 

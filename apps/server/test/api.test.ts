@@ -295,3 +295,27 @@ describe('production endpoints', () => {
     expect((await call('POST', '/api/v1/auth/login', { body: { email: 'nobody@x.test', password: 'x' }, headers: { 'x-forwarded-for': '1.2.3.4, 203.0.113.9' } })).status).toBe(429);
   });
 });
+
+describe('WhatsApp provider webhook route', () => {
+  it('ChatSync: the secret rides in the URL path or ?token= (its webhooks are unsigned); a wrong token is refused', async () => {
+    await sys((ctx) => core.wa.setupFakeWhatsApp(ctx));
+    const own = (await sys((ctx) => core.wa.numberForBusiness(ctx, w.a.id)))!;
+    await sys((ctx) => core.q(ctx, `UPDATE wa.numbers SET provider = 'chatsync', webhook_secret_ref = 'CS_ROUTE_HOOK' WHERE id = $1`, [own.id]));
+    process.env.CS_ROUTE_HOOK = 'route-secret-123';
+    try {
+      const body = JSON.stringify({ whatsapp_bot_id: 1, chat_id: '919800000777', first_name: 'Test', wa_message_id: 'wamid.ROUTE1', user_message: 'hello' });
+      const post = (path: string) => app.request(`/api/v1/wa/webhooks/${path}`, { method: 'POST', body, headers: { 'content-type': 'application/json' } });
+      expect((await post(`${own.id}/wrong`)).status).toBe(401);
+      expect((await post(own.id)).status).toBe(401);
+      const r = await post(`${own.id}/route-secret-123`);
+      expect(r.status).toBe(200);
+      expect(await r.json()).toMatchObject({ ok: true, accepted: 1 });
+      expect(await (await post(`${own.id}?token=route-secret-123`)).json()).toMatchObject({ accepted: 0, duplicates: 1 });
+      // a client-sent x-vs-url-token header is ignored
+      const spoof = await app.request(`/api/v1/wa/webhooks/${own.id}`, { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-vs-url-token': 'route-secret-123' } });
+      expect(spoof.status).toBe(401);
+    } finally {
+      await sys((ctx) => core.q(ctx, `UPDATE wa.numbers SET provider = 'fake', webhook_secret_ref = NULL WHERE id = $1`, [own.id]));
+    }
+  });
+});
