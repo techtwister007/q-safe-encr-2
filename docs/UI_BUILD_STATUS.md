@@ -104,6 +104,8 @@ node scripts/journey.cjs --out docs/screenshots/journey   # whole lifecycle scre
 
 Logins (demo seed): admin `admin@vectorscale.in / admin1234`, owner `owner@glamour.in / owner1234` (PIN 1111), reception `desk@glamour.in / desk1234` (PIN 2222). Bare owner (after `seed-visual`): `bare@example.in / bare1234`.
 
+The **journey book** (interactive page: every step at phone, tablet and desktop, with a size switch and enlarge on tap) is exported in the repo at `docs/journey-book/index.html` (open it in a browser; its images are in `docs/journey-book/strip/`). It was also published as a private claude.ai artifact: https://claude.ai/artifact/A1gFvHYQa3J6t9p1ZiMTLY. To rebuild it after new captures: `node scripts/journey.cjs --out docs/screenshots/journey` then `node scripts/journey-book.cjs docs/screenshots/journey docs/journey-book`.
+
 Look at: `docs/screenshots/blush/`, `docs/screenshots/orchid/`, `docs/screenshots/staff/`, and `docs/screenshots/journey/` (manifest and numbered steps). The journey book shows every step at phone, tablet and desktop.
 
 Notes: the rate limit on logins can block repeated runs (reset with `update rate_limits set reset_at = now() - interval '1 minute'`). Postgres may need restarting after a worker restart.
