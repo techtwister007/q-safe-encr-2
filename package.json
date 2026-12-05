@@ -37,6 +37,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "aws4fetch": "^1.0.20",
     "exceljs": "^4.4.0",
     "hono": "^4.13.23",
     "pdfkit": "^0.21.0",

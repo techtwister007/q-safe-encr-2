@@ -1,6 +1,5 @@
 import { promises as dns } from 'node:dns';
-import { mkdir, writeFile } from 'node:fs/promises';
-import path from 'node:path';
+import { putObject } from './storage.ts';
 import QRCode from 'qrcode';
 import { one, q, requirePerm, type Ctx } from '../context.ts';
 import { badRequest, conflict, forbidden, notFound } from '../errors.ts';
@@ -168,7 +167,6 @@ export async function businessForHost(ctx: Ctx, host: string) {
 // ───────── Media ─────────
 const MEDIA_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif', 'image/svg+xml': 'svg', 'application/json': 'json' };
 export const MEDIA_MAX_BYTES = 15 * 1024 * 1024; // phone photos; compressed on upload
-export function mediaDir() { return process.env.MEDIA_DIR ?? path.resolve(process.cwd(), 'data/media'); }
 
 /** Public URL for a stored file; set MEDIA_CDN_URL to serve media from a CDN (e.g. https://cdn.vectorscale.in/media). */
 export function mediaUrl(key: string) {
@@ -220,8 +218,7 @@ export async function saveMedia(ctx: Ctx, businessId: string, input: { filename:
   const saved = await one(ctx, 'UPDATE media_assets SET storage_key = $2, mime = $3, size = $4, width = $5, height = $6, variants = $7 WHERE id = $1 RETURNING *',
     [row.id, key, mime, size, width, height, JSON.stringify(variants)]);
   if (!ctx.dryRun) {
-    await mkdir(path.join(mediaDir(), businessId), { recursive: true });
-    for (const f of files) await writeFile(path.join(mediaDir(), f.key), f.data);
+    for (const f of files) await putObject(f.key, f.data, f.key.endsWith('.webp') ? 'image/webp' : input.mime);
   }
   return withMediaUrls(saved);
 }

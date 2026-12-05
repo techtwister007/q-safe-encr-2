@@ -9,6 +9,85 @@ One server runs the whole stack with Docker Compose:
 
 This is enough for the first few hundred salons. The scaling notes at the end cover what to do after that.
 
+There are two ways to run it:
+
+- **Starter setup (recommended for the first clients):** Railway + Supabase + Cloudflare R2 + Cloudflare DNS. No server to look after, about $5–10 a month. See the next section.
+- **Own server (sections 1–9 below):** one VPS in India with Docker Compose. Cheaper per salon at scale and keeps data in India, but you look after the server.
+
+The code is the same for both; only environment variables differ. You can move between them later with a `pg_dump`/`pg_restore` and a copy of the media bucket.
+
+## Starter setup: Railway + Supabase + Cloudflare R2
+
+| Piece | Does | Plan to start | Cost |
+|---|---|---|---|
+| Railway (region: Singapore) | Runs the app container: API, sites, staff app, background jobs | Hobby | $5/mo, includes $5 of usage; a small app usually fits |
+| Supabase (region: Singapore) | Postgres | Free, then Pro | $0, then $25/mo |
+| Cloudflare R2 | Uploaded photos and Lottie files | Free tier (10 GB, no egress fees) | $0 at this size |
+| Cloudflare DNS/proxy | Domains, HTTPS at the edge, caching, DDoS protection | Free | $0 |
+
+**About $5–10 a month for the first 10 clients.** Move Supabase to Pro (about $35/mo in total) once salons depend on it: Pro has daily backups and is never paused.
+
+Why these choices:
+
+- **Not Vercel.** The app is a long-running server with background jobs (automations, reminders, WhatsApp queue), which Vercel's serverless functions don't run.
+- **Singapore for both the app and the database.** Railway has no India region. Keeping the app and the database in the same region matters more than being close to India: every request makes several database queries, while the browser makes only one round trip (about 60–80 ms from India).
+- **Data location.** Data lives in Singapore, not India. The DPDP Act allows this unless the government restricts a specific country. If a client insists on India-only hosting, use the own-server setup below in Mumbai.
+
+### Supabase free plan: two things to know
+
+1. **Pausing.** A free project is paused after about a week with no database activity. Once salons are using the app, its background jobs touch the database every few minutes, so it won't pause. It could pause during a quiet stretch before launch; resume it from the Supabase dashboard.
+2. **No backups on the free plan.** The repository includes `.github/workflows/backup.yml`, which runs a nightly `pg_dump` to a **private** R2 bucket. It is switched off until you add its secrets (listed at the top of the file). Set it up before the first real client, or move to Pro.
+
+### Steps
+
+**1. Supabase**
+1. Create a project in the **Southeast Asia (Singapore)** region and save the database password.
+2. Go to **Connect → Session pooler** (port **5432**). Do not use the transaction pooler on port 6543: background jobs use session-level locks, which it doesn't support.
+3. Build two connection strings from it:
+   - `DATABASE_URL=postgresql://postgres.<project-ref>:<db-password>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`
+   - `APP_DATABASE_URL=postgresql://vs_app.<project-ref>:<APP_DB_PASSWORD>@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`
+
+   Copy the host from the dashboard, because it can differ (`aws-0` or `aws-1`). The `vs_app` role doesn't exist yet: the app creates it on first start with `APP_DB_PASSWORD`.
+4. Turn off the Data API: **Project Settings → Data API**. The app doesn't use it. The app also revokes the `anon` and `authenticated` roles from every table each time it starts, so leaving the Data API on exposes nothing; turning it off is extra safety.
+
+**2. Cloudflare R2**
+1. Create a bucket, e.g. `vectorscale-media`, with location hint **Asia-Pacific**.
+2. **Settings → Public access → Custom domain:** connect `media.<your-domain>`. This becomes `MEDIA_CDN_URL`.
+3. **R2 → Manage API tokens:** create a token with *Object Read & Write* on this bucket only. Note the Access Key ID, the Secret Access Key and the S3 endpoint `https://<account-id>.r2.cloudflarestorage.com`.
+4. For backups, create a second, **private** bucket such as `vectorscale-backups` and a token for it. Add a lifecycle rule to delete objects after 30 days.
+
+**3. Railway**
+1. **New project → Deploy from GitHub repo**, choose this repository and the branch `ccr-8e08834e-qyo7ux` (or `main` once you merge). Railway reads `railway.json` and builds the `Dockerfile`.
+2. In the service settings, set **Region: Southeast Asia (Singapore)**.
+3. **Variables:** paste in the contents of `deploy/env.railway.example`, then fill in the values. Generate secrets with `openssl rand -hex 32`. Railway sets `PORT` itself.
+4. Deploy. On first start the app runs the migrations, creates `vs_app` and serves `/api/v1/health`. Check the logs for `Production config:` warnings; the app lists anything that's missing.
+5. **Settings → Networking → Custom domain:** add `app.<your-domain>` (and the short domain). Railway shows a CNAME target.
+
+**4. Cloudflare DNS**
+1. Add a `CNAME` record from `app` to the Railway target, **Proxied** (orange cloud). Set SSL/TLS mode to **Full**.
+2. Keep `TRUSTED_IP_HEADER=cf-connecting-ip` so rate limits see the real visitor IP.
+3. Clients' own domains (`www.glamoursalon.in`): Caddy's on-demand certificates aren't used on Railway. Use **Cloudflare for SaaS** (custom hostnames; the first 100 are free) with `CNAME_TARGET` set to your fallback origin, or start clients on `<slug>.<your-domain>` subdomains.
+
+**5. First admin and checks**
+- Create the first admin as in section 3 ("First admin"), using Railway's shell for the service.
+- Upload a photo in the staff app, then confirm it opens from `media.<your-domain>`.
+- Run the backup workflow by hand: **GitHub → Actions → Nightly database backup → Run workflow**.
+- Set `ALERT_WEBHOOK_URL` so failures reach you.
+
+### Growing from here (no code changes)
+
+- **More traffic:** raise the Railway resources, or set replicas above 1. Rate limits and job locks live in Postgres, so instances share them. Keep `DB_POOL_MAX` × replicas under the Supabase pooler limit.
+- **More data:** upgrade Supabase (Pro, then larger compute). It's the same connection string.
+- **Moving to India later:** take a `pg_dump` from Supabase and restore it to Postgres in Mumbai (your own server per sections 1–9, or AWS RDS). Point the two URLs at it. Media stays on R2.
+
+### Starter checklist
+- [ ] Supabase project in Singapore; session pooler URLs on port 5432; Data API off
+- [ ] R2 media bucket with a public custom domain; a scoped token
+- [ ] Railway service in Singapore, every variable from `deploy/env.railway.example` set, health check green
+- [ ] Cloudflare DNS proxied; SSL mode Full
+- [ ] Backup workflow secrets added and one manual run succeeded (or Supabase Pro)
+- [ ] `ALERT_WEBHOOK_URL` set; `HEALTH_TOKEN` set
+
 ## 1. Server in India
 
 Data stays in India: the server, the database and the off-site backups all live in an Indian region.

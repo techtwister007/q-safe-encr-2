@@ -1,7 +1,5 @@
 import { Hono, type Context } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { readFile } from 'node:fs/promises';
-import path from 'node:path';
 import * as core from '@vs/core';
 import { clientIp, rateLimit } from './app.ts';
 import { registerCustomerApp, renderTapPage, staticRoutes } from './customer-app.ts';
@@ -129,10 +127,11 @@ export function publicPages() {
     const rel = c.req.path.slice('/media/'.length);
     if (!/^[0-9a-f-]{36}\/[0-9a-f-]{36}(-\d{1,5})?\.(jpg|png|webp|gif|svg|json)$/.test(rel)) return c.notFound();
     try {
-      const buf = await readFile(path.join(core.mediaDir(), rel));
+      const buf = await core.getObject(rel);
+      if (!buf) return c.notFound();
       const ext = rel.split('.').pop()!;
       const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', json: 'application/json' }[ext]!;
-      return c.body(buf, 200, { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
+      return c.body(new Uint8Array(buf), 200, { 'content-type': type, 'cache-control': 'public, max-age=31536000, immutable', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" });
     } catch { return c.notFound(); }
   });
 

@@ -139,6 +139,14 @@ describe('operations', () => {
     expect(bad.length).toBeGreaterThanOrEqual(4);
     expect(productionConfigProblems({ NODE_ENV: 'production', VS_SECRET: 'a'.repeat(64), PUBLIC_BASE_URL: 'https://vectorscale.in', DATABASE_URL: 'postgres://vs_owner:Strong1@db/vectorscale', APP_DATABASE_URL: 'postgres://vs_app:Strong2@db/vectorscale', APP_DB_PASSWORD: 'Strong2' })).toEqual([]);
 
+    const good = { NODE_ENV: 'production', VS_SECRET: 'a'.repeat(64), PUBLIC_BASE_URL: 'https://vectorscale.in', APP_DB_PASSWORD: 'Strong2',
+      DATABASE_URL: 'postgresql://postgres.ref:P@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres', APP_DATABASE_URL: 'postgresql://vs_app.ref:Strong2@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres' };
+    const railway = productionConfigProblems({ ...good, RAILWAY_ENVIRONMENT: 'production' }).join(' ');
+    expect(railway).toMatch(/MEDIA_S3/);
+    expect(railway).toMatch(/DATABASE_SSL/);
+    expect(productionConfigProblems({ ...good, RAILWAY_ENVIRONMENT: 'production', DATABASE_SSL: 'require', MEDIA_S3_BUCKET: 'vs' })).toEqual([]);
+    expect(productionConfigProblems({ ...good, DATABASE_SSL: 'require', DATABASE_URL: good.DATABASE_URL.replace(':5432', ':6543') }).join(' ')).toMatch(/session pooler/);
+
     const sent: any[] = [];
     process.env.ALERT_WEBHOOK_URL = 'https://hooks.example/alert';
     const fake = (async (_u: any, init: any) => { sent.push(JSON.parse(init.body)); return new Response('ok'); }) as any;

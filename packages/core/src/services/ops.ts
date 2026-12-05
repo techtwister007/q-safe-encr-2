@@ -19,6 +19,10 @@ export function productionConfigProblems(env: NodeJS.ProcessEnv = process.env): 
     else if (env[k]!.includes(def)) p.push(`${k} uses the default development password.`);
   }
   if (!env.APP_DB_PASSWORD || env.APP_DB_PASSWORD === 'vs_app') p.push('APP_DB_PASSWORD must be set to a strong password (it is given to the restricted vs_app role).');
+  // hosts that replace the disk on every deploy would silently lose uploaded photos
+  if ((env.RAILWAY_ENVIRONMENT || env.RENDER || env.FLY_APP_NAME) && !env.MEDIA_S3_BUCKET) p.push('This host does not keep files between deploys: set MEDIA_S3_* (Cloudflare R2) so uploaded photos are not lost.');
+  if (/supabase\.(co|com)/.test(env.DATABASE_URL ?? '') && !env.DATABASE_SSL) p.push('Supabase requires TLS: set DATABASE_SSL=require (or verify with DATABASE_CA_CERT).');
+  if (/:6543\//.test(env.DATABASE_URL ?? '') || /:6543\//.test(env.APP_DATABASE_URL ?? '')) p.push("Use Supabase's session pooler (port 5432) or the direct connection, not the transaction pooler (port 6543): background jobs need session locks.");
   return p;
 }
 

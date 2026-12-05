@@ -67,6 +67,13 @@ Demo logins:
 | `SHORT_BASE_URL` | = public base | Short domain for tap links |
 | `CNAME_TARGET` | `sites.vectorscale.in` | Shown in custom-domain instructions |
 | `MEDIA_DIR` | `./data/media` | Uploaded images |
+| `MEDIA_S3_BUCKET` | (none) | Store uploads in S3-compatible storage (Cloudflare R2) instead of `MEDIA_DIR` |
+| `MEDIA_S3_ENDPOINT` | (none) | e.g. `https://<account-id>.r2.cloudflarestorage.com` |
+| `MEDIA_S3_ACCESS_KEY_ID` / `MEDIA_S3_SECRET_ACCESS_KEY` | (none) | Bucket token |
+| `MEDIA_S3_REGION` | `auto` | Region for request signing (`auto` for R2) |
+| `DATABASE_SSL` | off | `require` for hosted Postgres (Supabase); `verify` also checks the server certificate against `DATABASE_CA_CERT` |
+| `DATABASE_CA_CERT` | (none) | CA certificate (PEM text or file path) for `DATABASE_SSL=verify` |
+| `DB_POOL_MAX` | 10 | Connections in the app pool |
 | `PORT` | 3000 | |
 | `JOBS` | on | `off` disables background automations and webhook delivery |
 | `AUTOMATION_INTERVAL_MS` | 300000 | How often automations run |

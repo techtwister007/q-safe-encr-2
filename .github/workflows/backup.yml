@@ -1,0 +1,50 @@
+# Nightly database backup to Cloudflare R2, for the starter setup (Supabase Free has no backups of its own).
+# Runs only when the repository secrets below exist; until then it does nothing. See DEPLOY.md, "Starter setup".
+#
+# Repository secrets (GitHub → Settings → Secrets and variables → Actions):
+#   BACKUP_DATABASE_URL   Supabase session-pooler URL for the postgres user (same as DATABASE_URL on Railway)
+#   R2_ENDPOINT           https://<cloudflare-account-id>.r2.cloudflarestorage.com
+#   R2_BACKUP_BUCKET      a private bucket for backups (not the public media bucket)
+#   R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY   an R2 API token with write access to that bucket
+# Optional repository variable PG_MAJOR (default 17) must match the Supabase Postgres major version.
+# Old backups: add a lifecycle rule on the bucket (R2 → bucket → Settings → Object lifecycle) to delete after 30 days.
+name: Nightly database backup
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 21:30 UTC = 03:00 IST
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DB_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+      R2_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+      PG_MAJOR: ${{ vars.PG_MAJOR || '17' }}
+    steps:
+      - name: Skip if not configured
+        id: cfg
+        run: |
+          if [ -z "$DB_URL" ] || [ -z "$R2_BUCKET" ]; then echo "Backup secrets not set; skipping."; echo "skip=1" >> "$GITHUB_OUTPUT"; fi
+      - name: Install pg_dump ${{ env.PG_MAJOR }}
+        if: steps.cfg.outputs.skip != '1'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq "postgresql-client-$PG_MAJOR"
+      - name: Dump, check and upload
+        if: steps.cfg.outputs.skip != '1'
+        run: |
+          set -euo pipefail
+          f="vectorscale-$(date -u +%Y%m%d-%H%M%S).dump"
+          PGSSLMODE=require "/usr/lib/postgresql/$PG_MAJOR/bin/pg_dump" --format=custom --no-owner --no-privileges \
+            --schema=public --schema=wa --file="$f" "$DB_URL"
+          "/usr/lib/postgresql/$PG_MAJOR/bin/pg_restore" --list "$f" > /dev/null   # fails if the file is unreadable
+          aws s3 cp "$f" "s3://$R2_BUCKET/db/$f" --endpoint-url "$R2_ENDPOINT" --only-show-errors
+          echo "Uploaded $f ($(du -h "$f" | cut -f1))"

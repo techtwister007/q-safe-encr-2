@@ -100,7 +100,11 @@ The original recommendation (`docs/FINAL_SPEC.md` §8) suggested Next.js and Sup
 
 ## 5. Scaling plan
 
-- **Now:** one server in India (2 vCPU, 4 GB) with Docker Compose. Enough for the first few hundred salons.
+- **Hosting decision (Dec 2026):** start on **Railway (Singapore) + Supabase Postgres (Singapore) + Cloudflare R2 for media + Cloudflare DNS**. This costs about $5–10/mo, rising to about $35/mo with Supabase Pro, and there is no server to manage. See `DEPLOY.md`, "Starter setup".
+  - It is still **one Postgres database**, the same as before; Supabase is only the host. The app doesn't use Supabase Auth or its Data API.
+  - Railway has no India region, so the app and the database sit together in Singapore.
+  - The self-hosted Docker Compose setup in India remains the alternative, and moving between the two needs no code changes.
+- **Alternative now:** one server in India (2 vCPU, 4 GB) with Docker Compose. Enough for the first few hundred salons.
 - **Next:**
   - more app containers behind Caddy or a load balancer. Rate limits and job locks already live in Postgres, so instances share them.
   - Media moves to shared storage plus a CDN.
@@ -229,7 +233,7 @@ See `docs/WHATSAPP_BUILD_STATUS.md`. All 10 build steps of the spec are built an
 - The **Mode A** shared WhatsApp number.
 - The **Grok** API key (`XAI_API_KEY`, `XAI_MODEL`).
 - Submitting the message templates to Meta once a real number is connected.
-- A short domain for printed links; production server, DNS and alert webhook (`DEPLOY.md` checklist).
+- Hosting accounts: a Supabase project (Singapore), an R2 token and a public media domain, a Railway project (Singapore), Cloudflare DNS, the backup workflow secrets and the alert webhook (`DEPLOY.md` starter checklist). Also a short domain for printed links.
 - 2–3 pilot salons (collect per `docs/SALON_ONBOARDING.md`).
 
 ### Known gaps / next steps
@@ -243,7 +247,7 @@ See `docs/WHATSAPP_BUILD_STATUS.md`. All 10 build steps of the spec are built an
   - inventory;
   - VectorScale's own client invoicing;
   - stylist logins.
-- The real Dockerfile build was only tested with pre-installed packages (the cloud sandbox couldn't download), so run `docker compose build` once on a real machine.
+- The real Dockerfile build was only tested with pre-installed packages (the cloud sandbox couldn't download). The first Railway deploy is that test, so watch its build log.
 
 ## 9. Running it on the laptop
 
