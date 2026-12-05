@@ -412,6 +412,9 @@ async function pickService(ctx: Ctx, conv: Conversation, itemId: string, resched
   return askStaffOrDate(ctx, conv, { item_id: itemId, variant_id: variants[0]?.id ?? null, reschedule_id: rescheduleId });
 }
 
+/** Rebook a service (no-show follow-up): its variants and days, or the normal start when unknown. */
+export async function pickServiceFor(ctx: Ctx, conv: Conversation, itemId: string | null) { return itemId ? pickService(ctx, conv, itemId) : startBooking(ctx, conv); }
+
 /** Buttons in follow-ups: "Sat 10 am" books that time (straight to Please confirm); "Other times" opens the service's days. */
 registerAction('book_item', async ({ ctx, conv, ref }) => { if (ref) await pickService(ctx, conv, ref); else await startBooking(ctx, conv); });
 registerAction('book_slot', async ({ ctx, conv, ref }) => {
@@ -709,11 +712,7 @@ registerAction('book_category', async ({ ctx, conv, ref }) => (ref ? chooseServi
 registerAction('topup', async ({ ctx, conv }) => text(ctx, conv, 'You can top up your card at the salon on your next visit (cash, UPI or card). Want to book that visit?').then(() => undefined));
 registerAction('renew', async ({ ctx, conv }) => { await requestHandover(ctx, conv, 'wants to renew membership'); await text(ctx, conv, 'Great! The team will help you renew. You can also renew at your next visit.'); });
 
-/** Reminder buttons: Confirm / Reschedule / Cancel (both modes). */
-registerAction('confirm', async ({ ctx, conv, ref }) => {
-  if (ref) await q(ctx, `UPDATE bookings SET meta = meta || $2 WHERE id = $1 AND business_id = $3`, [ref, JSON.stringify({ customer_confirmed_at: ctx.now.toISOString() }), conv.business_id]);
-  await text(ctx, conv, 'Thank you for confirming! See you soon. 😊');
-});
+/** Reminder buttons: Confirm (visits.ts: then On my way / Running late) / Reschedule / Cancel (both modes). */
 registerAction('yes', async ({ ctx, conv, ref }) => {
   // reply to a proposed time from reception
   const b = ref ? await one(ctx, `SELECT id, start_at, status FROM bookings WHERE id = $1 AND business_id = $2`, [ref, conv.business_id]) : null;
@@ -737,7 +736,6 @@ registerAction('reschedule', async ({ ctx, conv, ref, mode }) => {
   if (!line) return startBooking(ctx, conv);
   return startBooking(ctx, conv, { item_id: line.item_id, reschedule_id: ref });
 });
-registerAction('late', async ({ ctx, conv }) => startIntent(ctx, conv, 'late'));
 /** Abandoned-booking nudge buttons. */
 registerAction('resume_booking', async ({ ctx, conv }) => {
   const s = await getSession(ctx, conv);

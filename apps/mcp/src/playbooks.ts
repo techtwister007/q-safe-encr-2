@@ -8,11 +8,12 @@ export const PLAYBOOKS: Playbook[] = [
   {
     name: 'daily_ops', description: 'Morning routine: work through the operations queue across all salons',
     args: [{ name: 'aid', description: 'Agency id (from whoami)', required: true }],
-    tools: ['ops_queue', 'wa_agency_overview', 'list_approvals'],
+    tools: ['ops_queue', 'wa_agency_overview', 'list_approvals', 'wa_list_calls', 'wa_call_stats'],
     steps: [
       'Call `ops_queue` with the agency id. Work top-down by priority (1 = today).',
       'For each item use the tools listed with it. Fix what you are allowed to fix directly (settings, templates, FAQ, flow drafts, leads, reports).',
       'Anything that sends marketing, moves money, switches a WhatsApp mode, publishes a bot flow, deletes data or touches more than 5 salons becomes an approval: say clearly what is waiting and for whom.',
+      'Calls: `calls_overdue` items mean people are waiting for a phone call from reception. Read `wa_list_calls` for that salon and tell the human who to call first (priority 1: asked for a call, ad enquiries, high-value, unhappy). You cannot call; reception logs the outcome.',
       'Finish with `wa_agency_overview` and a short summary for the human: fixed, waiting for approval, needs a phone call.',
     ],
   },

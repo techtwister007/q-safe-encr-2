@@ -233,3 +233,17 @@ export async function parseXlsx(data: Buffer): Promise<Record<string, string>[]>
   const header = rows[0].map((h) => h.trim().toLowerCase().replace(/[\s-]+/g, '_'));
   return rows.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] ?? ''])));
 }
+
+/** "17:30" → "5:30 pm", "10:00" → "10 am" (how people in India read times in a message). */
+export function friendlyTime(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h)) return hhmm;
+  const ap = h >= 12 ? 'pm' : 'am', h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${ap}`;
+}
+/** "2026-12-05" → "Sat 5 Dec". */
+export function friendlyDate(dateStr: string): string {
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return `${d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' })} ${d.getUTCDate()} ${d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' })}`;
+}

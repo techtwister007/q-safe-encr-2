@@ -34,6 +34,8 @@ export async function consumeOutboxMessage(ctx: Ctx, m: any) {
   if (mode === 'B' && b) text = stripSalonPrefix(text, b.name);
   if (m.type === 'login_otp') text = `${data.code} is your login code for ${b?.name}. It is valid for 5 minutes. Do not share it.`;
   const ref = info.ref ? (data[info.ref] as string | undefined) ?? null : null;
+  // the confirmation reads like a receipt: stylist, address and map, add to calendar, booking code
+  if (m.type === 'booking_confirmation' && data.booking_id) text += await (await import('./visits.ts')).confirmationDetails(ctx, String(data.booking_id));
   // campaign A/B variants: the customer's variant decides the wording and the template variant
   let ab: string | null = null;
   if (m.campaign_id && m.customer_id) {

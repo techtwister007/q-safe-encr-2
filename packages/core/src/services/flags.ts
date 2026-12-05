@@ -74,6 +74,7 @@ export const FLAG_DEFINITIONS: FlagDef[] = [
   { key: 'whatsapp.agent_replies', type: 'boolean', default: false, description: 'Allow AI agent keys (MCP) to reply to customers in the inbox (replies are labelled)', category: 'whatsapp' },
   { key: 'whatsapp.after_hours_reply', type: 'boolean', default: true, description: 'Instant after-hours reply with self-service options and the next opening time', owner_editable: true, category: 'whatsapp' },
   { key: 'whatsapp.abandoned_booking', type: 'boolean', default: true, description: 'Free nudges (inside the 24h window) when someone starts booking in chat and stops', owner_editable: true, category: 'whatsapp' },
+  { key: 'journeys.no_show', type: 'boolean', default: true, description: 'After a no-show: a friendly "we missed you" with Rebook / Call me back, and a call card the next day', owner_editable: true, category: 'whatsapp' },
   { key: 'whatsapp.call_list', type: 'boolean', default: true, description: 'To-call list for reception: people who need a phone call (asked for one, ad enquiries, high-value, unhappy, no-shows…)', owner_editable: true, category: 'whatsapp' },
   { key: 'whatsapp.waitlist', type: 'boolean', default: true, description: "Waitlist: 'notify me if an earlier slot opens'", owner_editable: true, category: 'whatsapp' },
   { key: 'whatsapp.referral', type: 'boolean', default: true, description: 'Referral programme (invite after a happy rating, reward on the friend\'s first paid visit)', owner_editable: true, category: 'whatsapp' },

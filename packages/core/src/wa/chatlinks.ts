@@ -53,5 +53,5 @@ export async function chatLinks(ctx: Ctx, bid: string) {
   const n = await numberForBusiness(ctx, bid);
   const out = [];
   for (const p of PLACEMENTS) out.push({ placement: p.key, label: p.label, url: await chatLink(ctx, bid, p.key) });
-  return { number: n ? { display_phone: n.display_phone, mode: n.mode } : null, links: out, note: 'Each link pre-fills a message ending in (ref:…): chats that start from it are counted under that source in lead reports. For a QR or NFC card, create a smart link (create_link, kind redirect) with the URL as destination.' };
+  return { number: n ? { display_phone: n.display_phone, mode: n.mode } : null, links: out, note: 'Each link pre-fills a short message ending in (ref:…), so chats that start from it are counted under that source in lead reports. To print one as a QR code or NFC card, create a smart link (redirect) with the link as its destination.' };
 }

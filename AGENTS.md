@@ -31,7 +31,10 @@ Playbooks are served as MCP prompts (`daily_ops`, `onboard_salon`, `onboarding_g
 - **New salon**: `wa_get_intake` → `wa_save_intake` (section by section, then `apply: true`) → `onboarding_gaps` for what is still missing.
 - **Bot**: `wa_list_ai_reviews` → `wa_save_faq` or `wa_validate_flow` → `wa_update_flow_draft` → test with `wa_simulate_inbound` → `wa_publish_flow` (approval for agents). AI-proposed bookings: `wa_list_proposals` / `wa_decide_proposal`.
 - **Templates**: `wa_lint_template` → `wa_save_template_version` → `wa_bulk_submit_templates` (dry run first) → `wa_template_status`.
-- **Inbox and leads**: `wa_list_conversations` (filters needs_reply, unassigned, leads, complaints), `wa_inbox_stats`; leads move new → contacted → qualified → booked → visited / lost.
+- **Inbox and leads**: `wa_list_conversations` (filters needs_reply, unassigned, leads, complaints), `wa_inbox_stats`; leads move new → contacted → qualified → booked → visited / lost. A reply pauses a lead's follow-up (it resumes after 20 quiet hours); before a lead is lost the customer gets a check-in with taps (remind me later / too expensive / not interested).
+- **To call**: `wa_list_calls` is reception's list of people who need a phone call (one card per person, reasons add up); `wa_call_outcome` closes a card (booked, callback, not_interested, no_answer → a "we just tried calling" WhatsApp goes out, wrong_number); `wa_add_call` adds a walk-in. Never invent phone numbers.
+- **Chat links**: `wa_chat_links` gives a tagged wa.me link per placement (website, Google, Instagram, QR at counter / mirror / door, bill, flyer) so every lead has a source.
+- **Customers tap, never type**: bot messages end in buttons (2 + "More ▸" pages for longer lists). When you write flow nodes or FAQ answers, offer buttons rather than asking the customer to type.
 - **Campaigns**: `wa_campaign_estimate` before `create_campaign`; a hold-out group (10%) is kept out to measure uplift; `submit_campaign` needs owner approval.
 - **Health**: `wa_agency_overview`, `wa_number_health`, `wa_list_queue` (dead letters) → `wa_retry_message`, `wa_engine_health`.
 - **Switching provider** (ChatSync → Meta direct or another): `wa_register_number` (status pending) → `wa_submit_templates_for_number` → `wa_activate_number` once templates are approved.

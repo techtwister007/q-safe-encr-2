@@ -1,6 +1,6 @@
 import { one, q, requireAgencyPerm, SYSTEM, withTx, type Ctx } from '../context.ts';
 import { badRequest } from '../errors.ts';
-import { addDays, dayRange, hmac, localDate, localTime, randomToken, rupees } from '../util.ts';
+import { addDays, dayRange, friendlyTime, hmac, localDate, localTime, randomToken, rupees } from '../util.ts';
 import { emit } from './events.ts';
 import { flags } from './flags.ts';
 import { claimDueMessages, enqueueMessage } from './messaging.ts';
@@ -57,7 +57,7 @@ export async function runBusinessAutomations(ctx: Ctx, businessId: string): Prom
     [businessId, now, new Date(now.getTime() + hours * 3600000)]);
   for (const bk of due) {
     await send(ctx, c, 'booking_reminder', { business_id: businessId, customer_id: bk.customer_id, phone: bk.customer_id ? null : bk.contact_phone, name: bk.contact_name,
-      type: 'booking_reminder', data: { services: bk.services ?? 'your appointment', time: localTime(new Date(bk.start_at), zone), booking_id: bk.id }, dedupe_key: `reminder:${bk.id}:${bk.start_at.toISOString?.() ?? bk.start_at}` });
+      type: 'booking_reminder', data: { services: bk.services ?? 'your appointment', time: friendlyTime(localTime(new Date(bk.start_at), zone)), booking_id: bk.id }, dedupe_key: `reminder:${bk.id}:${bk.start_at.toISOString?.() ?? bk.start_at}` });
     await q(ctx, 'UPDATE bookings SET reminded_at = $2 WHERE id = $1', [bk.id, now]);
   }
 

@@ -27,6 +27,7 @@ export const CALL_REASONS: Record<string, { label: string; priority: 1 | 2 | 3 }
   abandoned_booking: { label: 'Started booking twice, did not finish', priority: 2 },
   not_on_whatsapp: { label: 'Not on WhatsApp: call instead', priority: 2 },
   read_no_reply: { label: 'Read our messages, never replied', priority: 3 },
+  running_late: { label: 'Running 30+ minutes late', priority: 1 },
   price: { label: 'Said it is too expensive: offer options', priority: 2 },
   shared_number: { label: 'New enquiry on the shared number: call or reply from the salon phone', priority: 1 },
   manual: { label: 'Added by staff', priority: 2 },
@@ -55,7 +56,7 @@ export async function requestCall(ctx: Ctx, input: CallInput) {
   const lead = input.lead_id ? { id: input.lead_id } : await one(ctx, `SELECT id FROM leads WHERE business_id = $1 AND phone = $2 AND status IN ('new','contacted','qualified') ORDER BY created_at DESC LIMIT 1`, [input.business_id, phone]);
   const conv = input.conversation_id ? { id: input.conversation_id } : await one(ctx, `SELECT id, name FROM wa.conversations WHERE business_id = $1 AND phone = $2`, [input.business_id, phone]);
   const name = input.name ?? (customer as any)?.name ?? (conv as any)?.name ?? null;
-  const detail = input.detail ? `${meta.label}: ${input.detail}` : null;
+  const detail = input.detail ? (input.reason === 'manual' ? input.detail : `${meta.label}: ${input.detail}`) : null;
   const row = await one(ctx, `INSERT INTO wa.call_tasks (business_id, phone, name, customer_id, lead_id, conversation_id, reasons, detail, priority, due_at, created_at, updated_at)
       VALUES ($1,$2,$3,$4,$5,$6,ARRAY[$7]::text[],$8,$9,$10,$11,$11)
     ON CONFLICT (business_id, phone) WHERE status = 'open' DO UPDATE SET
