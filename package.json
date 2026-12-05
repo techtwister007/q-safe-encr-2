@@ -17,7 +17,9 @@
     "start": "tsx apps/server/src/index.ts",
     "create-admin": "tsx packages/core/src/db/create-admin.ts",
     "assets": "node scripts/build-assets.mjs",
-    "visual": "node scripts/visual.cjs --out test-results/visual"
+    "assets:staff": "node scripts/build-staff-icons.mjs",
+    "visual": "node scripts/visual.cjs --out test-results/visual",
+    "visual:staff": "node scripts/visual-staff.cjs --out test-results/staff"
   },
   "devDependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.0",

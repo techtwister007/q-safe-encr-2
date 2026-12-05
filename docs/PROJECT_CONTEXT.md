@@ -206,16 +206,23 @@ The groundwork is already in the model: the agency level, person identity, ledge
 - **Control Centre:** client health, bulk changes with preview and rollback, outbox monitor, keys, onboarding checklist.
 - **Production kit:** Docker Compose, Caddy HTTPS, health checks, error alerts, backups and restore drills (`DEPLOY.md`).
 
-### Customer app UI
-See `docs/UI_BUILD_STATUS.md`. In short:
-- the Blush (pink) and Orchid (violet) templates, each with a changeable colour scheme;
-- customer WhatsApp login, live slots, multi-service booking, stylist choice;
-- an animated loading screen per salon (Lottie).
-
-More templates will come from the owner's designs.
+### Customer app and staff app UI
+See `docs/UI_BUILD_STATUS.md`, `docs/DESIGN_GUIDE.md` and `docs/ADDING_A_TEMPLATE.md`. In short:
+- **Templates:** Blush (soft pink) and Orchid (violet), each with a fully changeable colour scheme. Colour contrast is checked automatically, so unreadable palettes are refused.
+- **Customer features:** WhatsApp-code login, live slots, multi-service booking, stylist choice with ratings, and an animated loading screen per salon (Lottie).
+- **Staff app:** rebuilt as an installable app (PWA) with the same design system and palette as the salon. The files are in `apps/server/static/staff/`.
+- **Coming next:** more templates from the owner's designs. Final Indian photos come from the owner.
 
 ### WhatsApp engine
-See `docs/WHATSAPP_BUILD_STATUS.md`. All 10 build steps of the spec are built and tested against a fake WhatsApp provider and a fake AI, with a **simulator** in the staff app.
+See `docs/WHATSAPP_BUILD_STATUS.md`. All 10 build steps of the spec are built and tested against a fake WhatsApp provider and a fake AI.
+- The code is in `packages/core/src/wa`; the tables are in the `wa` schema of the same database.
+- The provider adapters are fake, ChatSync and Meta direct, so there's no lock-in to one provider.
+- The staff app has WhatsApp screens: **WhatsApp inbox, To call, WhatsApp settings, Simulator, Intake, Ops queue** (`apps/server/static/staff/whatsapp.js`).
+- Section 3.4 of that document lists the spec parts that are only partly built, among them:
+  - an in-chat marketing opt-in question;
+  - DPDP delete-my-data and chat export;
+  - connecting a number and syncing its WhatsApp profile by API;
+  - a backup template when one is paused.
 
 ### Waiting on the owner
 - **ChatSync** API key, plus the webhook format and signature. ChatSync confirmed it has a webhook, and it also has an MCP.
@@ -226,7 +233,8 @@ See `docs/WHATSAPP_BUILD_STATUS.md`. All 10 build steps of the spec are built an
 - 2–3 pilot salons (collect per `docs/SALON_ONBOARDING.md`).
 
 ### Known gaps / next steps
-- The customer app's stylist picker should follow `stylists.mode` (off / balanced / promote).
+- The customer app's stylist picker should follow `stylists.mode` (off / balanced / promote). The booking backend already enforces it.
+- The WhatsApp screens in the staff app work, but they are plainer than the redesigned screens and still use browser pop-ups for a few reasons. They should get the same design pass, using `ask()` sheets and the components in `DESIGN_GUIDE.md`.
 - No app push notifications yet; WhatsApp voice notes are not transcribed.
 - The staff app is functional but plain. A proper staff UI pass is still to come.
 - From the spec, P2/P3 items not yet built:
@@ -268,10 +276,17 @@ npm run typecheck
 
 **If tests fail with `ECONNREFUSED 127.0.0.1:5432`**, Postgres isn't running. It's not a code problem.
 
+**Migrations** run in file-name order and are recorded by name:
+- `001`–`002`: core;
+- `003_agency_alerts`, `003_customer_app`, `004_rename_blush`: one from each branch; different names, so both run;
+- `005`–`017`: WhatsApp engine.
+
+Number new migrations from `018`. Never edit a migration that has already run; add a new one.
+
 ## 10. Branch history
 
 - `main`: the older encryption-demo project. Untouched.
-- `ccr-8e08834e-qyo7ux`: the core platform. **Now the single merged branch with all three workstreams.**
+- `ccr-8e08834e-qyo7ux`: the core platform. **Now the single merged branch with all three workstreams** (merged 5 Dec 2026; 277 tests pass).
 - `rose-template`: the UI session's branch (Blush/Orchid). Merged in.
 - `whatsapp-engine`: the WhatsApp session's branch. Merged in.
 

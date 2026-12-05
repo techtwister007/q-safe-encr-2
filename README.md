@@ -22,6 +22,7 @@ VectorScale OS is the operating system behind VectorScale's subscription service
 | `apps/server` | Hono HTTP server: REST API `/api/v1` (+ OpenAPI), public sites, tap pages, card/bill/feedback/report pages, a minimal staff app at `/app` |
 | `apps/mcp` | MCP server (stdio) that exposes the API as tools for AI agents |
 | `scripts/smoke.cjs` | Playwright walk-through of the main screens |
+| `apps/server/static/staff` | Staff app: design system (`staff.css`), shell (`core.js`) and screens by role. See `docs/DESIGN_GUIDE.md` |
 
 ## Setup
 
@@ -40,7 +41,7 @@ npm run dev              # http://localhost:3000
 
 Open:
 
-- Staff app: `http://localhost:3000/app`
+- Staff app (installable PWA for receptionist, owner and agency): `http://localhost:3000/app`
 - Demo site: `/glamour-studio`
 - Tap page: `/t/glam`
 - API docs: `/api/v1/openapi.json`
@@ -87,6 +88,8 @@ Demo logins:
 npm test            # all automated tests (uses the vectorscale_test database)
 npm run typecheck
 npm run smoke       # Playwright walk-through against a running, seeded server (BASE_URL to override)
+npm run visual:staff            # staff app screens x roles x viewports x palettes, layout + accessibility checks
+node scripts/flow-staff.cjs     # end-to-end staff jobs: bill, book, close the day, settings, bulk change
 ```
 
 The tests cover:
@@ -172,5 +175,4 @@ Create the first admin with `npm run create-admin`. In production the demo seed 
 
 ## Not built yet
 
-- The staff UI is functional but deliberately plain; a full UI pass is next.
 - P2/P3 items in the spec (online payments, real-time slot booking, offline billing, client invoicing, gift cards, referrals and so on) are not built.

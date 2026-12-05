@@ -50,7 +50,7 @@ describe('API / MCP coverage audit', () => {
   });
 
   it('every API call the staff app makes exists as a route', () => {
-    const src = readFileSync(new URL('../../server/src/ui-wa.ts', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../../server/static/staff/whatsapp.js', import.meta.url), 'utf8');
     // api('METHOD', B('/x/'+id+'/y'…)) or api('METHOD', '/x/'+id…): keep the literal parts, any expression becomes one segment
     const calls: { method: string; path: string }[] = [];
     for (const m of src.matchAll(/api\('(GET|POST|PUT|PATCH|DELETE)',\s*(B\()?/g)) {
