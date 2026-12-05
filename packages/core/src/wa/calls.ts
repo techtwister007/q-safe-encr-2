@@ -27,6 +27,8 @@ export const CALL_REASONS: Record<string, { label: string; priority: 1 | 2 | 3 }
   abandoned_booking: { label: 'Started booking twice, did not finish', priority: 2 },
   not_on_whatsapp: { label: 'Not on WhatsApp: call instead', priority: 2 },
   read_no_reply: { label: 'Read our messages, never replied', priority: 3 },
+  price: { label: 'Said it is too expensive: offer options', priority: 2 },
+  shared_number: { label: 'New enquiry on the shared number: call or reply from the salon phone', priority: 1 },
   manual: { label: 'Added by staff', priority: 2 },
 };
 

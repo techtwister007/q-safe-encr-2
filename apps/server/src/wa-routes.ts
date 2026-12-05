@@ -121,6 +121,8 @@ route({ method: 'GET', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', sum
 route({ method: 'POST', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', summary: 'Create or update a saved reply', mcp: 'wa_save_reply',
   body: z.object({ id: zId.optional(), title: z.string().min(1).max(60), body: z.string().min(1).max(4000) }), handler: ({ ctx, bid, body }) => wa.saveReply(ctx, bid, body) });
 route({ method: 'DELETE', path: `${B}/wa/saved-replies/:id`, tag: 'whatsapp-inbox', summary: 'Delete a saved reply', handler: ({ ctx, bid, params }) => wa.deleteSavedReply(ctx, bid, params.id) });
+route({ method: 'GET', path: `${B}/wa/chat-links`, tag: 'whatsapp-leads', summary: 'Tagged "chat with us" links per placement (website, Google, Instagram, counter/mirror/door QR, bill, flyer): chats from each are counted under that source in lead reports', mcp: 'wa_chat_links',
+  handler: ({ ctx, bid }) => wa.chatLinks(ctx, bid) });
 // "To call" list for reception
 route({ method: 'GET', path: `${B}/wa/calls`, tag: 'whatsapp-inbox', summary: 'To-call list: people who need a phone call (asked for one, ad enquiries, high-value, unhappy, no-shows, not on WhatsApp…), most urgent first, with reasons and the last message', mcp: 'wa_list_calls',
   query: z.object({ status: z.enum(['open', 'done']).optional(), limit: z.coerce.number().int().min(1).max(300).optional() }), handler: ({ ctx, bid, query }) => wa.listCalls(ctx, bid, query) });

@@ -10,6 +10,7 @@ import { windowOpen, type Conversation } from './conversations.ts';
 import { ensureCustomer, setInboundHandler, type InboundContext } from './inbound.ts';
 import { alertOwner, requestHandover } from './inbox.ts';
 import { BTN } from './library.ts';
+import { parseRef, stripRef } from './chatlinks.ts';
 import { handleLoginMessage, LOGIN_RE } from './login.ts';
 import { dateLabel, detectIntent, isInappropriate, norm, rupee, type Intent } from './nlu.ts';
 import { salonPack, TYPE_PACKS } from './packs.ts';
@@ -241,7 +242,7 @@ export async function onCustomerMessage(a: InboundContext) {
   if (a.event.message.kind === 'order') return catalogueOrder(a);
   // first contact from an unknown number: it becomes a lead (spec §6.6)
   if (!conv.customer_id && !conv.lead_id) {
-    const ref = a.text.match(/\(ref:([a-z0-9_-]{1,40})\)/i)?.[1];
+    const ref = parseRef(a.text).ref;
     if (ref) await q(ctx, `UPDATE wa.conversations SET source = coalesce(source, $2) WHERE id = $1`, [conv.id, `ref:${ref.toLowerCase()}`]);
     conv.source = conv.source ?? (ref ? `ref:${ref.toLowerCase()}` : null);
     await leadFromChat(ctx, conv, { interest: null, notes: a.text.slice(0, 300) });
@@ -256,7 +257,7 @@ export async function onCustomerMessage(a: InboundContext) {
   if (session && fresh && session.node && session.node !== 'idle' && session.node !== 'ai') {
     if (await continueSession(ctx, conv, session, a)) return;
   }
-  const intent = detectIntent(a.text.replace(/\(ref:[^)]*\)/i, ''));
+  const intent = detectIntent(stripRef(a.text));
   const flow = (await getFlow(ctx, bid, { draft: !!session?.vars?.use_draft })).definition;
   const trig = flow.triggers.find((t) => t.keywords.some((k) => norm(a.text).includes(norm(k))));
   if (trig) return runNode(ctx, conv, flow, trig.node);
@@ -403,6 +404,23 @@ function serviceTitle(i: { name: string } & Parameters<typeof priceText>[0]) {
   const t = `${i.name} ${price}`;
   return t.length <= 20 ? t : i.name.slice(0, 20);
 }
+
+/** A service was chosen: its variant (if several), then stylist or day. */
+async function pickService(ctx: Ctx, conv: Conversation, itemId: string, rescheduleId: string | null = null) {
+  const variants = await q(ctx, 'SELECT id, name, price_paise FROM item_variants WHERE item_id = $1 AND active ORDER BY sort, name', [itemId]);
+  if (variants.length > 1) return choose(ctx, conv, 'Which one?', variants.map((v) => ({ id: v.id, title: `${v.name} (${rupee(v.price_paise)})` })), 'book.variant', { item_id: itemId, reschedule_id: rescheduleId });
+  return askStaffOrDate(ctx, conv, { item_id: itemId, variant_id: variants[0]?.id ?? null, reschedule_id: rescheduleId });
+}
+
+/** Buttons in follow-ups: "Sat 10 am" books that time (straight to Please confirm); "Other times" opens the service's days. */
+registerAction('book_item', async ({ ctx, conv, ref }) => { if (ref) await pickService(ctx, conv, ref); else await startBooking(ctx, conv); });
+registerAction('book_slot', async ({ ctx, conv, ref }) => {
+  const [itemId, startAt] = (ref ?? '').split('|');
+  if (!itemId || !startAt) return startBooking(ctx, conv);
+  const variants = await q(ctx, 'SELECT id FROM item_variants WHERE item_id = $1 AND active', [itemId]);
+  if (variants.length > 1 || new Date(startAt) <= ctx.now) return pickService(ctx, conv, itemId);
+  return confirmStep(ctx, conv, { item_id: itemId, variant_id: variants[0]?.id ?? null, start_at: startAt, date: localDate(new Date(startAt)) });
+});
 
 /** Every service category as a tap choice (one category: its services straight away). */
 async function chooseCategory(ctx: Ctx, conv: Conversation) {
@@ -603,9 +621,7 @@ async function continueSession(ctx: Ctx, conv: Conversation, session: Session, a
     case 'book.quick': case 'book.service': {
       if (!opt) return false;
       if (opt.id === '__all') { await chooseCategory(ctx, conv); return true; }
-      const variants = await q(ctx, 'SELECT id, name, price_paise FROM item_variants WHERE item_id = $1 AND active ORDER BY sort, name', [opt.id]);
-      if (variants.length > 1) { await choose(ctx, conv, 'Which one?', variants.map((v) => ({ id: v.id, title: `${v.name} (${rupee(v.price_paise)})` })), 'book.variant', { item_id: opt.id, reschedule_id: vars.reschedule_id ?? null }); return true; }
-      await askStaffOrDate(ctx, conv, { item_id: opt.id, variant_id: variants[0]?.id ?? null, reschedule_id: vars.reschedule_id ?? null }); return true;
+      await pickService(ctx, conv, opt.id, vars.reschedule_id ?? null); return true;
     }
     case 'book.variant': if (!opt) return false; await askStaffOrDate(ctx, conv, { item_id: vars.item_id, variant_id: opt.id, reschedule_id: vars.reschedule_id ?? null }); return true;
     case 'book.staff': if (!opt) return false; await askStaffOrDate(ctx, conv, { ...vars, options: undefined, staff_id: opt.id === 'any' ? null : opt.id }); return true;
@@ -646,7 +662,15 @@ async function continueSession(ctx: Ctx, conv: Conversation, session: Session, a
 
 async function serviceReplies(a: InboundContext) {
   const { ctx, conv } = a;
-  const intent = detectIntent(a.text);
+  const intent = detectIntent(stripRef(a.text));
+  // a new person on the shared number is a lead the salon must answer from its own phone: lead + call card
+  const ref = parseRef(a.text).ref;
+  if (!conv.customer_id && !conv.lead_id && (ref || !['greeting', 'thanks'].includes(intent))) {
+    if (ref) { await q(ctx, `UPDATE wa.conversations SET source = coalesce(source, $2) WHERE id = $1`, [conv.id, `ref:${ref}`]); conv.source = conv.source ?? `ref:${ref}`; }
+    const lead = await leadFromChat(ctx, conv, { interest: null, notes: stripRef(a.text).slice(0, 300) });
+    conv.lead_id = lead.id;
+    await (await import('./calls.ts')).requestCallFor(ctx, conv, 'shared_number', stripRef(a.text).slice(0, 140));
+  }
   const b = await one<{ name: string; profile: any }>(ctx, 'SELECT name, profile FROM businesses WHERE id = $1', [conv.business_id]);
   const phone = b?.profile?.phone ?? null;
   const chat = phone ? `https://wa.me/${String(phone).replace(/\D/g, '')}` : null;

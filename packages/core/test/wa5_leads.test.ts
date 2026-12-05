@@ -31,34 +31,47 @@ describe('leads: capture, sequences, scoring, pipeline, ROI', () => {
     expect((await leadOf('+919800000602')).source_detail).toMatchObject({ ref: 'glam-counter' });
   });
 
-  it('sequence: +1h free, +22h free with slots, +2d template, +7d template with offer (needs consent), +30d lost', async () => {
+  it('sequence: +1h free, +22h free with slot buttons, +2d template, +7d offer (needs consent), +14d check-in with taps, +30d lost', async () => {
     const p = '+919800000602';
     let r = await seq(at(30)); // too early
     expect(r).toEqual({});
     r = await seq(at(62));
     expect(r.sent_free).toBeGreaterThanOrEqual(1);
-    expect((fakeWa.lastTo(p)!.msg as any).body).toMatch(/would you like to book your visit/);
+    expect((fakeWa.lastTo(p)!.msg as any).body).toMatch(/would you like to book your visit\? Tap below, or we can call you\./);
+    expect((fakeWa.lastTo(p)!.msg as any).buttons.map((b: any) => b.title)).toEqual(['Book now', 'Call me back']);
     expect((await leadOf(p)).status).toBe('contacted');
     await seq(at(22 * 60 + 2));
-    expect((fakeWa.lastTo(p)!.msg as any).body).toMatch(/we still have these times/);
+    expect((fakeWa.lastTo(p)!.msg as any).body).toMatch(/we still have free times/);
     await seq(at(2 * 1440 + 2));
     expect(fakeWa.lastTo(p)!.msg.kind).toBe('template'); // window closed: utility template
     await seq(at(7 * 1440 + 2));
     const m = await sys((ctx) => one(ctx, `SELECT m.status, m.error_code FROM wa.messages m JOIN wa.conversations c ON c.id = m.conversation_id WHERE c.phone = $1 AND m.type = 'lead_followup' ORDER BY m.created_at DESC LIMIT 1`, [p]));
     expect(m).toMatchObject({ status: 'failed', error_code: 'no_marketing_consent' }); // marketing step needs opt-in
+    await seq(at(14 * 1440 + 2));
+    const ci = fakeWa.lastTo(p)!.msg as any;
+    expect(ci.kind).toBe('template'); // the check-in, window closed: utility template with three tap replies
+    expect(ci.template.name).toMatch(/lead_check_in/);
     await seq(at(30 * 1440 + 2));
     expect(await leadOf(p)).toMatchObject({ status: 'lost', lost_reason: 'no response' });
   });
 
-  it('a reply stops the sequence (bot or human takes over); a booking moves the lead to booked, a bill to visited', async () => {
+  it('a reply pauses the sequence; it carries on after 20 quiet hours; a bill moves the lead to visited', async () => {
     const p = '+919800000603';
     await sys((ctx) => wa.simulateInbound(ctx, A(), { phone: p, text: 'hello' }), at(100));
     await run(at(100));
     await sys((ctx) => wa.simulateInbound(ctx, A(), { phone: p, text: 'what are your prices' }), at(110));
     await run(at(110));
     await seq(at(170));
-    const runRow = await sys((ctx) => one(ctx, `SELECT r.status, r.stop_reason FROM wa.lead_runs r JOIN leads l ON l.id = r.lead_id WHERE l.phone = $1`, [p]));
-    expect(runRow).toMatchObject({ status: 'stopped', stop_reason: 'replied' });
+    const runOf = () => sys((ctx) => one(ctx, `SELECT r.status, r.step, r.next_at, r.paused_count FROM wa.lead_runs r JOIN leads l ON l.id = r.lead_id WHERE l.phone = $1`, [p]));
+    let runRow = await runOf();
+    expect(runRow).toMatchObject({ status: 'active', step: 0, paused_count: 1 }); // "what are your prices" must not end the follow-up
+    expect(new Date(runRow.next_at).getTime()).toBe(at(110 + 20 * 60).getTime());
+    const before = fakeWa.sentTo(p).length;
+    await seq(at(110 + 20 * 60 + 1)); // quiet for 20 hours, no booking: the follow-up carries on
+    expect(fakeWa.sentTo(p).length).toBe(before + 1);
+    runRow = await runOf();
+    expect(runRow).toMatchObject({ status: 'active', step: 1 });
+    expect(new Date(runRow.next_at).getTime()).toBeGreaterThan(at(110 + 20 * 60 + 1).getTime() + 20 * 3600_000); // spacing kept
     // walks in and pays: the counter creates the customer with the same number
     const cid = (await sys((ctx) => createCustomer(ctx, A(), { name: 'Walk-in lead', phone: p, force: true } as any))).id;
     await sys((ctx) => createOrder(ctx, A(), { customer_id: cid, lines: [{ item_id: d.facial.id }], payments: [{ mode: 'cash', amount_paise: 150000 }] }), at(200));

@@ -11,6 +11,7 @@ import { flags } from './flags.ts';
 import { enqueueMessage } from './messaging.ts';
 import { customerLinks, shortBase, siteBase } from './urls.ts';
 import { validateLottie } from './lottie.ts';
+import { waLink } from '../wa/chatlinks.ts';
 
 // ───────── Smart links (NFC cards, QR standees, printed codes) ─────────
 export const TAP_BUTTONS = ['review', 'instagram', 'card', 'pay', 'book', 'whatsapp', 'contact', 'prices', 'map', 'site'] as const;
@@ -76,7 +77,8 @@ export async function tapButtons(ctx: Ctx, businessId: string, link: any) {
     card: { label: 'My card & points', href: `${base}/card` },
     pay: { label: 'Pay by UPI', href: p.upi_id ? `upi://pay?pa=${encodeURIComponent(p.upi_id)}&pn=${encodeURIComponent(b.name)}&cu=INR` : null },
     book: { label: 'Book an appointment', href: f['booking_requests.enabled'] ? `${base}/book` : null },
-    whatsapp: { label: 'Chat on WhatsApp', href: wa ? `https://wa.me/${wa}` : null },
+    // tagged with the placement, so chats from this card or QR are counted under it in lead reports
+    whatsapp: { label: 'Chat on WhatsApp', href: wa ? waLink(wa, 'Hi!', `tap-${link?.placement ?? 'page'}`) : null },
     contact: { label: 'Call us', href: p.phone ? `tel:${p.phone}` : null },
     prices: { label: 'Services & prices', href: `${base}#services` },
     map: { label: 'Directions', href: p.map_url ?? (p.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${b.name} ${p.address}`)}` : null) },

@@ -6,7 +6,7 @@ import { emit } from '../services/events.ts';
 import { flags } from '../services/flags.ts';
 import { setConsent } from '../services/messaging.ts';
 import { addMessage, conversationFor, noteInbound, pauseBot, type Conversation } from './conversations.ts';
-import { getNumber, numberRef, setNumberQuality, type NumberRow } from './numbers.ts';
+import { getNumber, numberRef, salonMode, setNumberQuality, type NumberRow } from './numbers.ts';
 import { fakeWa, providerFor, type InboundEvent, type InboundMessage } from './providers/index.ts';
 import { applyStatus, queueOutgoing } from './send.ts';
 import { applyTemplateStatusEvent } from './templates.ts';
@@ -328,6 +328,12 @@ export async function routeShared(ctx: Ctx, n: NumberRow, e: Extract<InboundEven
       await q(ctx, `DELETE FROM wa.shared_routing WHERE number_id = $1 AND phone = $2 AND purpose = 'route'`, [n.id, phone]);
       return { business_id: chosen, replay_text: pending.pending_text };
     }
+  }
+  // a tagged chat link naming the salon ("(ref:website@glamour-studio)"): a new customer reaches the right salon
+  const tagged = (await import('./chatlinks.ts')).parseRef(text).salon;
+  if (tagged) {
+    const b = await one(ctx, `SELECT id FROM businesses WHERE slug = $1 AND status = 'active'`, [tagged]);
+    if (b && (await salonMode(ctx, b.id)) === 'A') return { business_id: b.id };
   }
   // the owner of a Mode A salon writing to the shared number (owner assistant, approvals)
   const owned = await q(ctx, `SELECT id FROM businesses WHERE status = 'active' AND profile->>'owner_phone' IS NOT NULL AND regexp_replace(profile->>'owner_phone', '\\D', '', 'g') LIKE '%' || right($1, 10)`, [phone]);
