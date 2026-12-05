@@ -215,7 +215,21 @@ describe('public pages', () => {
   });
   it('staff app shell is served', async () => {
     const r = await call('GET', '/app');
-    expect(r.text).toContain('<script type="module">');
+    expect(r.text).toContain('/static/staff/core.js');
+    expect(r.text).toContain('/static/staff/staff.css');
+    expect(r.text).toContain('rel="manifest"');
+  });
+  it('staff app is installable and its files are served', async () => {
+    const man = await call('GET', '/app/manifest.json');
+    expect(man.json.name).toBe('VectorScale');
+    expect(man.json.display).toBe('standalone');
+    expect(man.json.icons.length).toBeGreaterThan(0);
+    const sw = await call('GET', '/app/sw.js');
+    expect(sw.text).toContain('/static/staff/staff.css');
+    for (const f of ['core.js', 'reception.js', 'owner.js', 'agency.js', 'setup.js', 'look.js', 'staff.css', 'icons.svg']) {
+      const r = await call('GET', '/static/staff/' + f);
+      expect(r.status).toBe(200);
+    }
   });
 });
 
