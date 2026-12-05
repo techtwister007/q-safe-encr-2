@@ -264,12 +264,26 @@ export class ChatSyncProvider implements WhatsAppProvider {
     return !!got && same(got, expected);
   }
 
+  inspectWebhook(rawBody: string) {
+    const body = JSON.parse(rawBody);
+    const items: any[] = (Array.isArray(body) ? body : [body]).filter((x) => x && typeof x === 'object');
+    const unknown = new Set<string>();
+    for (const it of items) if (!it.entry) for (const k of Object.keys(it)) if (!CHATSYNC_FIELDS.has(k)) unknown.add(k);
+    const ignorable = items.length > 0 && items.every((it) => it.event || it.action || (it.chat_id != null && !/^\+?\d{8,15}$/.test(String(it.chat_id))));
+    return { unknown_fields: [...unknown].sort(), ignorable };
+  }
+
   /** ChatSync's own flat payloads (one object or an array of them); Meta-shaped bodies are understood as well. */
   parseWebhook(_number: NumberRef, rawBody: string): InboundEvent[] {
     const body = JSON.parse(rawBody);
     return (Array.isArray(body) ? body : [body]).flatMap((item: any) => (item?.entry ? parseMetaWebhook(item) : parseChatSyncEvent(item)));
   }
 }
+
+/** Every field ChatSync documents on its bot webhooks; anything else means a shape we have not seen (kept raw). */
+const CHATSYNC_FIELDS = new Set(['whatsapp_bot_name', 'whatsapp_bot_id', 'whatsapp_bot_username', 'subscriber_id', 'wa_message_id', 'label_names', 'first_name', 'last_name',
+  'email', 'gender', 'chat_id', 'created_at', 'assigned_agent_id', 'assigned_agent', 'bot_reply_label', 'ai_reply_label', 'custom_fields', 'user_message',
+  'webhook_type', 'message_status', 'status_time', 'failed_reason', 'event', 'action', 'action_status', 'agent_name', 'changed_at', 'object']);
 
 /** ChatSync times ("2026-08-20 02:15:05") are in the account's local time: Indian accounts, so IST unless a zone is given. */
 function csTime(v: unknown): string {

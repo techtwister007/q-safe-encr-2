@@ -3,7 +3,7 @@ import { one, q, requirePerm, SYSTEM, withTx, type Ctx } from '../context.ts';
 import { badRequest, notFound } from '../errors.ts';
 import { normalizePhone } from '../util.ts';
 import { flags } from '../services/flags.ts';
-import { ingestEvents, pollInbound, processInbound, expireStopScopes } from './inbound.ts';
+import { ingestEvents, pollInbound, processInbound, expireStopScopes, pruneWebhookCaptures } from './inbound.ts';
 import { numberForBusiness, registerNumber, type NumberRow } from './numbers.ts';
 import { pumpOutbox } from './outbox.ts';
 import { fakeWa, type InboundEvent } from './providers/index.ts';
@@ -51,6 +51,7 @@ export async function runEngine(opts: { now?: Date; periodic?: boolean } = {}) {
 registerEngineJob('template_status', 10 * 60_000, (now) => syncTemplateStatuses({ now }));
 registerEngineJob('status_poll', 60_000, (now) => pollStatuses({ now }));
 registerEngineJob('inbound_poll', 5 * 60_000, (now) => pollInbound({ now }));
+registerEngineJob('webhook_capture_prune', 24 * 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => pruneWebhookCaptures(ctx), { now }));
 registerEngineJob('unanswered_alerts', 60_000, (now) => withTx(SYSTEM, (ctx) => alertUnanswered(ctx), { now }));
 registerEngineJob('abandoned_bookings', 5 * 60_000, (now) => withTx(SYSTEM, (ctx) => nudgeAbandoned(ctx), { now }));
 registerEngineJob('ai_proposals', 60_000, (now) => withTx(SYSTEM, (ctx) => expireProposals(ctx), { now }));

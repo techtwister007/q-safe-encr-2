@@ -242,6 +242,10 @@ export async function opsQueue(ctx: Ctx, agencyId: string) {
   const ids = bizs.map((b) => b.id as string);
   const name = new Map(bizs.map((b) => [b.id as string, b.name as string]));
   const d1 = new Date(ctx.now.getTime() - 86400000), d2 = new Date(ctx.now.getTime() - 2 * 86400000), d3 = new Date(ctx.now.getTime() - 3 * 86400000);
+  for (const r of await q(ctx, `SELECT c.number_id, n.business_id, n.display_phone, n.provider, count(DISTINCT c.id)::int AS n, array_agg(DISTINCT f) FILTER (WHERE f IS NOT NULL) AS fields
+      FROM wa.webhook_captures c JOIN wa.numbers n ON n.id = c.number_id LEFT JOIN LATERAL unnest(c.unknown_fields) f ON true
+      WHERE c.reason <> 'capture' AND c.received_at > $2 AND (n.business_id = ANY($1) OR n.business_id IS NULL) GROUP BY 1,2,3,4`, [ids, d3]))
+    add({ priority: 2, kind: 'webhook_unrecognised', business_id: r.business_id, business: r.business_id ? name.get(r.business_id) ?? null : 'Shared number', summary: `${r.n} ${r.provider} webhook bodies on ${r.display_phone} not fully understood${r.fields?.length ? ` (new fields: ${r.fields.join(', ')})` : ''}: add the shape to the adapter`, tools: ['wa_list_webhook_captures'], ref: r.number_id });
   for (const r of await q(ctx, `SELECT DISTINCT n.business_id, t.name, s.status, s.rejected_reason FROM wa.template_submissions s JOIN wa.templates t ON t.id = s.template_id JOIN wa.numbers n ON n.id = s.number_id
       WHERE s.status IN ('REJECTED','PAUSED','DISABLED') AND (n.business_id = ANY($1) OR n.business_id IS NULL) AND n.status = 'connected' LIMIT 50`, [ids]))
     add({ priority: 1, kind: 'template_problem', business_id: r.business_id, business: r.business_id ? name.get(r.business_id) ?? null : 'Shared number', summary: `Template ${r.name} is ${r.status}${r.rejected_reason ? ` (${r.rejected_reason})` : ''}`, tools: ['wa_lint_template', 'wa_save_template_version', 'wa_submit_templates'] });

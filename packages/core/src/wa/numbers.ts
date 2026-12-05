@@ -8,7 +8,7 @@ import { enqueueMessage } from '../services/messaging.ts';
 import type { NumberRef } from './providers/types.ts';
 import { providerNames } from './providers/index.ts';
 
-export interface NumberRow extends NumberRef { business_id: string | null; status: string; quality: string; tier: string | null; per_minute: number; warmup_started_at: Date | null; health: any; account: string | null; created_at: Date }
+export interface NumberRow extends NumberRef { business_id: string | null; status: string; quality: string; tier: string | null; per_minute: number; warmup_started_at: Date | null; health: any; account: string | null; capture_until: Date | null; created_at: Date }
 
 export const numberRef = (n: NumberRow): NumberRef => ({ id: n.id, provider: n.provider, account: n.account, phone_number_id: n.phone_number_id, display_phone: n.display_phone, api_key_ref: n.api_key_ref, webhook_secret_ref: n.webhook_secret_ref, coexistence: n.coexistence, mode: n.mode });
 

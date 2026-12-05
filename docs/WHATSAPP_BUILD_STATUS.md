@@ -95,6 +95,15 @@ From help.chatsyncs.com/docs/webhooks and /docs/webhook-message-status-events (r
 
 Mapping: incoming `user_message` → a text message (a button tap arrives as its title and is matched back to the button we sent in the last 24 h); `webhook_type: message_status_change` → status (`failed_reason` codes 131049 / 131026 / 131047 map to marketing refused / not on WhatsApp / window closed); de-duplicated by `wa_message_id` (+ status). Contacts without a phone (`chat_id` "BD.…") are skipped. The parser is `parseChatSyncEvent` in `packages/core/src/wa/providers/chatsync.ts`.
 
+**Unknown payloads are never lost.** Every webhook body with a field outside ChatSync's documented set, with nothing we recognise, or that is not JSON is kept raw in `wa.webhook_captures` (acknowledged with 200 so ChatSync does not retry it) and flagged in the operations queue (`webhook_unrecognised`). The text part of such a message still reaches the bot. To see every payload for a while, turn on capture mode: `wa_capture_webhooks` {minutes}. Read them with `wa_list_webhook_captures` (agency admins / platform only: bodies hold customer data). Kept 14 days.
+
+**Adding a new payload shape** (image, button, location…):
+1. Capture real requests: capture mode on our server, or point the ChatSync webhook at a webhook.site URL for a few minutes.
+2. `npx tsx scripts/chatsync-capture.ts --webhook-site <uuid> --write` (or `--file captures.json` from `wa_list_webhook_captures`): prints each payload's shape and what the adapter makes of it today, and writes redacted fixtures to `packages/core/test/fixtures/chatsync-captured.json` (phones, names, emails, custom fields, media URL paths and `wamid` ids replaced: the repository is public; read the file before committing).
+3. The test "captured ChatSync webhooks" then fails until every field is known and every body is understood: extend `parseChatSyncEvent` and `CHATSYNC_FIELDS`.
+
+**Live API check**: `CHATSYNC_API_KEY=… npx tsx scripts/chatsync-live-check.ts [--phone-number-id …] [--send-to +91…]`: account info, templates, the recovery poller over the last 24 hours, and (only with `--send-to`, your own test phone, which must have messaged the number in the last 24 h) a test text and its status.
+
 ## Running the simulator
 ```bash
 npm run seed -- --reset    # demo salons with fake WhatsApp numbers, approved templates and FAQs

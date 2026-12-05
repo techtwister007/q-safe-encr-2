@@ -25,6 +25,11 @@ route({ method: 'POST', path: '/wa/numbers/:id/activate', tag: 'whatsapp-engine'
 route({ method: 'POST', path: '/wa/numbers/:id/submit-templates', tag: 'whatsapp-engine', summary: 'Submit the template library to a number (new or pending numbers too)', mcp: 'wa_submit_templates_for_number',
   body: z.object({ keys: z.array(z.string()).optional() }), handler: async ({ ctx, params, body }) => { const n = await wa.getNumber(ctx, params.id); if (n.business_id) core.requirePerm(ctx, n.business_id, 'flags.write'); else if (!ctx.actor.platform) throw core.forbidden(); return wa.submitTemplatesForNumber(ctx, params.id, body); } });
 route({ method: 'GET', path: '/wa/providers', tag: 'whatsapp-engine', summary: 'Registered WhatsApp provider adapters (no vendor lock-in: chatsync, meta, fake, and any added later)', mcp: 'wa_list_providers', handler: async () => wa.providerNames() });
+route({ method: 'POST', path: '/wa/numbers/:id/webhook-capture', tag: 'whatsapp-engine', summary: 'Keep every raw webhook body from this number for N minutes (max 7 days; 0 stops) to see the provider\'s real payloads', mcp: 'wa_capture_webhooks',
+  body: z.object({ minutes: z.number().int().min(0).max(10080) }), handler: ({ ctx, params, body }) => wa.setWebhookCapture(ctx, params.id, body.minutes) });
+route({ method: 'GET', path: '/wa/numbers/:id/webhook-captures', tag: 'whatsapp-engine', summary: 'Raw webhook bodies kept for a number (capture mode, unknown fields, unreadable) with what the adapter makes of each now', mcp: 'wa_list_webhook_captures',
+  query: z.object({ reason: z.enum(['capture', 'unrecognised', 'new_fields', 'bad_payload']).optional(), limit: z.coerce.number().int().min(1).max(200).optional() }),
+  handler: ({ ctx, params, query }) => wa.listWebhookCaptures(ctx, params.id, query) });
 route({ method: 'GET', path: '/wa/numbers/:id/health', tag: 'whatsapp-engine', summary: 'Number health: quality, limit tier, sends in the last 24 h, failures, provider account usage', mcp: 'wa_number_health',
   handler: async ({ ctx, params }) => {
     const n = await wa.getNumber(ctx, params.id);

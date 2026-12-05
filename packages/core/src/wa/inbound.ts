@@ -1,5 +1,5 @@
-import { one, q, SYSTEM, withTx, type Ctx } from '../context.ts';
-import { AppError, notFound } from '../errors.ts';
+import { one, q, requirePerm, SYSTEM, withTx, type Ctx } from '../context.ts';
+import { AppError, forbidden, notFound } from '../errors.ts';
 import { normalizePhone } from '../util.ts';
 import { createCustomer } from '../services/customers.ts';
 import { emit } from '../services/events.ts';
@@ -32,17 +32,64 @@ export async function ingestEvents(ctx: Ctx, numberId: string, events: InboundEv
   return { accepted, duplicates: events.length - accepted };
 }
 
-/** Webhook entry point: verify the signature, store, acknowledge. Processing happens right after, asynchronously. */
+/**
+ * Webhook entry point: verify the signature, store, acknowledge. Processing happens right after, asynchronously.
+ * A body we cannot fully read is never lost: it is kept raw in wa.webhook_captures (and acknowledged with 200, so
+ * the provider does not retry it forever); so is every body while the number is in capture mode.
+ */
 export async function receiveWebhook(numberId: string, rawBody: string, headers: Record<string, string>, now = new Date()) {
   return withTx(SYSTEM, async (ctx) => {
     const n = await one<NumberRow>(ctx, 'SELECT * FROM wa.numbers WHERE id = $1', [numberId]);
     if (!n) throw notFound('Number');
     const provider = providerFor(n);
     if (!provider.verifyWebhook(numberRef(n), rawBody, headers)) throw new AppError(401, 'bad_signature', 'Webhook signature check failed');
+    const capture = (reason: string, events: number, unknown: string[] = []) => q(ctx,
+      `INSERT INTO wa.webhook_captures (number_id, business_id, received_at, reason, body, content_type, events, unknown_fields) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [n.id, n.business_id, ctx.now, reason, rawBody.slice(0, 65536), headers['content-type'] ?? null, events, unknown]);
     let events: InboundEvent[];
-    try { events = provider.parseWebhook(numberRef(n), rawBody); } catch { throw new AppError(400, 'bad_payload', 'Could not read the webhook body'); }
-    return ingestEvents(ctx, n.id, events, 'webhook');
+    try { events = provider.parseWebhook(numberRef(n), rawBody); } catch {
+      await capture('bad_payload', 0);
+      return { accepted: 0, duplicates: 0, captured: 'bad_payload' };
+    }
+    let look = { unknown_fields: [] as string[], ignorable: false };
+    try { look = provider.inspectWebhook?.(rawBody) ?? look; } catch { /* parse already succeeded */ }
+    const reason = look.unknown_fields.length ? 'new_fields' : !events.length && !look.ignorable && rawBody.trim().length > 2 ? 'unrecognised'
+      : n.capture_until && new Date(n.capture_until) > ctx.now ? 'capture' : null;
+    if (reason) await capture(reason, events.length, look.unknown_fields);
+    const r = await ingestEvents(ctx, n.id, events, 'webhook');
+    return reason ? { ...r, captured: reason } : r;
   }, { now });
+}
+
+/** Keep every raw webhook body for a while (to see a provider's real payloads). Minutes 0 stops it. */
+export async function setWebhookCapture(ctx: Ctx, numberId: string, minutes: number) {
+  const num = await getNumber(ctx, numberId);
+  if (num.business_id) requirePerm(ctx, num.business_id, 'flags.write'); else if (!ctx.actor.platform) throw forbidden();
+  const n = await one(ctx, `UPDATE wa.numbers SET capture_until = $2 WHERE id = $1 RETURNING id, capture_until`, [numberId, minutes > 0 ? new Date(ctx.now.getTime() + Math.min(minutes, 7 * 1440) * 60_000) : null]);
+  if (!n) throw notFound('WhatsApp number');
+  return n;
+}
+
+/** Raw webhook bodies kept for a number, newest first; `parsed` shows what the adapter makes of each today. */
+export async function listWebhookCaptures(ctx: Ctx, numberId: string, opts: { reason?: string; limit?: number } = {}) {
+  const n = await getNumber(ctx, numberId);
+  // raw bodies hold customer phones and names: owners / agency admins of that salon, or the platform
+  if (n.business_id) requirePerm(ctx, n.business_id, 'flags.write'); else if (!ctx.actor.platform) throw forbidden();
+  const rows = await q(ctx, `SELECT id, received_at, reason, body, content_type, events, unknown_fields FROM wa.webhook_captures WHERE number_id = $1 AND ($2::text IS NULL OR reason = $2)
+    ORDER BY received_at DESC, id DESC LIMIT $3`, [numberId, opts.reason ?? null, Math.min(opts.limit ?? 50, 200)]);
+  const provider = providerFor(n);
+  return rows.map((r) => {
+    let parsed: unknown;
+    try { parsed = provider.parseWebhook(numberRef(n), r.body); } catch (e) { parsed = { error: (e as Error).message }; }
+    let body: unknown = r.body;
+    try { body = JSON.parse(r.body); } catch { /* keep text */ }
+    return { ...r, body, parsed };
+  });
+}
+
+export async function pruneWebhookCaptures(ctx: Ctx) {
+  const r = await q(ctx, `DELETE FROM wa.webhook_captures WHERE received_at < $1::timestamptz - interval '14 days' RETURNING id`, [ctx.now]);
+  return { pruned: r.length };
 }
 
 /** Recovery poller (G1 fallback): catches anything the webhook missed. Runs every few minutes, not seconds. */

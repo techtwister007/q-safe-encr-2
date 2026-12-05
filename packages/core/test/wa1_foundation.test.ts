@@ -1,6 +1,7 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createCustomer, enqueueMessage, setFlag, updateAgencySettings, one, q, SYSTEM, withTx, wa, type Ctx } from '../src/index.ts';
-import { makeWorld, resetDb, sys } from './helpers.ts';
+import { actorOf, makeWorld, resetDb, sys } from './helpers.ts';
 import { CS, fixtureFetcher } from './fixtures/chatsync.ts';
 
 const { ChatSyncProvider, ProviderError, fakeWa, signFakeWebhook } = wa;
@@ -142,6 +143,20 @@ describe('ChatSync adapter (recorded responses)', () => {
     expect(evs.map((e) => e.type)).toEqual(['echo', 'status']);
     expect(evs[0]).toMatchObject({ event_id: 'echo:wamid.HBgOUT2', to: '+919800000001', provider_message_id: 'wamid.HBgOUT2' });
     expect(evs[1]).toMatchObject({ status: 'read', error_code: null });
+  });
+});
+
+// Real ChatSync payloads captured with scripts/chatsync-capture.ts (redacted). Runs once the file exists.
+const captured = new URL('./fixtures/chatsync-captured.json', import.meta.url);
+describe.skipIf(!existsSync(captured))('captured ChatSync webhooks', () => {
+  it('every field is known and every body is understood or deliberately ignored', () => {
+    const p = new ChatSyncProvider(fetch, env);
+    for (const f of JSON.parse(readFileSync(captured, 'utf8'))) {
+      const raw = typeof f.body === 'string' ? f.body : JSON.stringify(f.body);
+      const look = p.inspectWebhook(raw);
+      expect(look.unknown_fields, `#${f.n} ${f.shape}`).toEqual([]);
+      expect(p.parseWebhook(csNumber, raw).length > 0 || look.ignorable, `#${f.n} ${f.shape}`).toBe(true);
+    }
   });
 });
 
@@ -360,6 +375,48 @@ describe('engine with the fake provider', () => {
       expect(conv.bot_paused_until).not.toBeNull();
     } finally {
       await sys((ctx) => q(ctx, `UPDATE wa.numbers SET provider = 'fake', webhook_secret_ref = NULL WHERE id = $1`, [own.id]));
+      wa.setProviderOverride(null);
+    }
+  });
+
+  it('webhook bodies we cannot fully read are kept raw (never lost), capture mode keeps everything, ops queue flags them', async () => {
+    const own = (await sys((ctx) => wa.numberForBusiness(ctx, A())))!;
+    const cs = new ChatSyncProvider(fetch, env);
+    class CsOverFake extends wa.FakeProvider { verifyWebhook = cs.verifyWebhook.bind(cs); parseWebhook = cs.parseWebhook.bind(cs); inspectWebhook = cs.inspectWebhook.bind(cs); }
+    wa.setProviderOverride((n) => (n.provider === 'chatsync' ? new CsOverFake() : null));
+    await sys((ctx) => q(ctx, `UPDATE wa.numbers SET provider = 'chatsync', webhook_secret_ref = 'CS_TEST_HOOK' WHERE id = $1`, [own.id]));
+    process.env.CS_TEST_HOOK = 'hook-secret';
+    const hdr = { 'x-vs-url-token': 'hook-secret', 'content-type': 'application/json' };
+    const base = { whatsapp_bot_id: 419957, subscriber_id: '919800000298-419957', first_name: 'Meera', chat_id: '919800000298' };
+    try {
+      // an image as ChatSync might send it: unknown fields → kept, and the text part still goes through
+      const img = JSON.stringify({ ...base, wa_message_id: 'wamid.IMG1', user_message: '', message_type: 'image', media_url: 'https://cdn.example/x.jpg' });
+      expect(await wa.receiveWebhook(own.id, img, hdr, at(70))).toMatchObject({ accepted: 1, captured: 'new_fields' });
+      // unparseable: acknowledged (no retry storm) and kept
+      expect(await wa.receiveWebhook(own.id, 'not json', hdr, at(70))).toEqual({ accepted: 0, duplicates: 0, captured: 'bad_payload' });
+      // nothing recognised
+      expect(await wa.receiveWebhook(own.id, '[1, 2]', hdr, at(70))).toMatchObject({ accepted: 0, captured: 'unrecognised' });
+      // a conversation status change is known and deliberately ignored: not kept
+      const conv = JSON.stringify({ ...base, wa_message_id: '', event: 'conversation.resolved', action: 'resolved', action_status: '1', agent_name: 'Asha', changed_at: '2026-12-04 12:40:00' });
+      expect(await wa.receiveWebhook(own.id, conv, hdr, at(70))).toEqual({ accepted: 0, duplicates: 0 });
+      // a plain, fully known message: not kept unless capture mode is on
+      expect(await wa.receiveWebhook(own.id, JSON.stringify({ ...base, wa_message_id: 'wamid.T1', user_message: 'hello' }), hdr, at(70))).toEqual({ accepted: 1, duplicates: 0 });
+      const owner = await actorOf(w.agencyUser.id); // number settings belong to the agency (flags.write)
+      await withTx(owner, (ctx) => wa.setWebhookCapture(ctx, own.id, 30), { now: at(71) });
+      expect(await wa.receiveWebhook(own.id, JSON.stringify({ ...base, wa_message_id: 'wamid.T2', user_message: 'hello again' }), hdr, at(72))).toMatchObject({ accepted: 1, captured: 'capture' });
+      expect(await wa.receiveWebhook(own.id, JSON.stringify({ ...base, wa_message_id: 'wamid.T3', user_message: 'later' }), hdr, at(72 + 31))).toEqual({ accepted: 1, duplicates: 0 });
+      await run(at(104));
+      const caps = await withTx(owner, (ctx) => wa.listWebhookCaptures(ctx, own.id), { now: at(104) });
+      expect(caps.map((c: any) => c.reason)).toEqual(['capture', 'unrecognised', 'bad_payload', 'new_fields']);
+      expect(caps[3]).toMatchObject({ unknown_fields: ['media_url', 'message_type'], body: { media_url: 'https://cdn.example/x.jpg' }, parsed: [expect.objectContaining({ type: 'message' })] });
+      // raw bodies hold customer data: not for salon staff (owner included)
+      const rec = await actorOf(w.ownerA.user_id);
+      await expect(withTx(rec, (ctx) => wa.listWebhookCaptures(ctx, own.id), { now: at(104) })).rejects.toThrow(/permission/);
+      const ops = await sys((ctx) => wa.opsQueue(ctx, w.agency.id), at(104));
+      expect(ops.find((i: any) => i.kind === 'webhook_unrecognised')?.summary).toMatch(/3 chatsync webhook bodies .*\(new fields: media_url, message_type\)/);
+      expect(await sys((ctx) => wa.pruneWebhookCaptures(ctx), at(104 + 15 * 1440))).toEqual({ pruned: 4 });
+    } finally {
+      await sys((ctx) => q(ctx, `UPDATE wa.numbers SET provider = 'fake', webhook_secret_ref = NULL, capture_until = NULL WHERE id = $1`, [own.id]));
       wa.setProviderOverride(null);
     }
   });

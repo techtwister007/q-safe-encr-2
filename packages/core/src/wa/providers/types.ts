@@ -106,6 +106,11 @@ export interface WhatsAppProvider {
   /** Webhook: check the signature, then turn the body into normalised events. */
   verifyWebhook(number: NumberRef, rawBody: string, headers: Record<string, string>): boolean;
   parseWebhook(number: NumberRef, rawBody: string): InboundEvent[];
+  /**
+   * Optional: what in a webhook body this adapter does not know (fields outside the documented payload) and whether
+   * a body that yields no events is expected to (e.g. events we deliberately ignore). Unknown shapes are kept raw.
+   */
+  inspectWebhook?(rawBody: string): { unknown_fields: string[]; ignorable: boolean };
 }
 
 /** Phone format most providers want: digits only, country code first, no '+'. */
