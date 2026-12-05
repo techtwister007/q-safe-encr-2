@@ -253,6 +253,19 @@ See `docs/WHATSAPP_BUILD_STATUS.md`. All 10 build steps of the spec are built an
 
 **Requirements:** Node 22+, PostgreSQL 16, git. On Windows, use WSL2 (Ubuntu) or Docker Desktop. On macOS, use Homebrew (`brew install postgresql@16 node`) or Docker.
 
+**Windows: recommended route, WSL2.** Every command in these docs is bash, and Claude Code, Postgres and Node behave as they do on the server.
+1. In PowerShell as administrator, run `wsl --install -d Ubuntu`, then restart.
+2. In the Ubuntu terminal:
+   - `sudo apt update && sudo apt install -y git postgresql postgresql-contrib`
+   - Install Node 22 via nvm: `curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash`, then `nvm install 22`.
+   - Install Claude Code: `npm install -g @anthropic-ai/claude-code`.
+3. Start Postgres with `sudo service postgresql start`. Run this after each Windows restart.
+4. Run the `psql` lines below as `sudo -u postgres psql -c "..."`.
+5. Clone into the Linux home folder (`~/vectorscale`), **not** `/mnt/c/...`. It's much faster there.
+6. Open the folder in VS Code with `code .` (WSL extension), or run `claude` in that terminal.
+
+Native Windows also works (Node, PostgreSQL and Git for Windows installers; `sharp` and `tsx` have Windows builds). Line endings are pinned to LF by `.gitattributes`. In that case, run `psql` from the PostgreSQL `bin` folder.
+
 ```bash
 git clone https://github.com/techtwister007/q-safe-encr-2.git vectorscale
 cd vectorscale

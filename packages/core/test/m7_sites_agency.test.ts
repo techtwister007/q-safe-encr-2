@@ -1,3 +1,5 @@
+import os from 'node:os';
+import path from 'node:path';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { resetDb, makeWorld, actorOf, sys } from './helpers.ts';
 import {
@@ -12,7 +14,7 @@ let owner: Actor, ownerB: Actor, rec: Actor, agency: Actor, admin: Actor;
 const A = () => w.a.id, B = () => w.b.id;
 
 beforeAll(async () => {
-  process.env.MEDIA_DIR = '/tmp/vs-media-test';
+  process.env.MEDIA_DIR = path.join(os.tmpdir(), 'vs-media-test');
   await resetDb();
   w = await makeWorld();
   owner = await actorOf(w.ownerA.user_id);

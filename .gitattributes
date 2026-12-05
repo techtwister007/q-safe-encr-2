@@ -1,0 +1,18 @@
+# Keep LF line endings on every OS (Windows checkouts included), so shell scripts and Docker builds work.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+
+# Original encryption demo files: keep exactly as committed.
+app.py -text
+index.html -text
+list.txt -text
+req.txt -text
