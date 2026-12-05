@@ -92,12 +92,16 @@ describe('ChatSync adapter (recorded responses)', () => {
     expect(calls[3].body).toContain('ai_agent_status=0');
   });
   it('recovery poller pages by page number and parses message_content webhooks', async () => {
-    const { fetcher, calls } = fixtureFetcher({ '/whatsapp/subscriber/list': CS.subscriberListPage1, '/whatsapp/get/conversation': CS.conversation101 });
+    const { fetcher, calls } = fixtureFetcher({ '/whatsapp/subscriber/list': CS.subscriberListPage1, '/whatsapp/get/conversation': [CS.conversation101, CS.conversationOld, CS.conversationOld, CS.conversationOld] });
     const p = new ChatSyncProvider(fetcher, env);
     const evs = await p.pollInbound(csNumber, new Date('2026-12-04T00:00:00Z'));
     expect(new URL(calls[0].url).searchParams.get('offset')).toBe('1');
     expect(new URL(calls[0].url).searchParams.get('orderBy')).toBe('1');
     expect(evs).toHaveLength(1);
+    // the "BD.…" contact (no phone) is skipped; after 3 quiet conversations the walk stops (105 never fetched)
+    const convCalls = calls.filter((c) => c.url.includes('/get/conversation')).map((c) => new URL(c.url).searchParams.get('phone_number'));
+    expect(convCalls).toEqual(['919800000101', '919800000102', '919800000103', '919800000104']);
+    expect(calls.filter((c) => c.url.includes('/subscriber/list'))).toHaveLength(1);
     expect(evs[0]).toMatchObject({ type: 'message', from: '+919800000101', name: 'Riya', message: { kind: 'text', text: 'Hi, is the salon open today?' } });
   });
   it('webhook: signature required; Meta-shaped messages, echoes and statuses are normalised', () => {

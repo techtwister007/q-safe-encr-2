@@ -30,10 +30,18 @@ export const CS = {
   catalogSyncOk: { status: 200, body: { status: '1', message: 'Catalog sync started successfully.' } },
   orderNotFound: { status: 200, body: { status: false, message: 'Order not found' } },
   myInfo: { status: 200, body: { status: '1', message: { user_id: 77, subscriber_limit: 1000, subscriber_used: 812, message_credit_left: 5000, whatsapp_bots_details: [{ phone_number_id: '1122334455', display_phone_number: '919000000000' }] } } },
+  // Shape as documented for Subscriber Get / List: chat_id, names, created_at; no last-message time.
   subscriberListPage1: { status: 200, body: { status: '1', message: [
-    { phone_number: '919800000101', last_message_at: '2026-12-04T10:00:00Z' },
-    { phone_number: '919800000102', last_message_at: '2026-11-01T10:00:00Z' },
+    { subscriber_id: 101, chat_id: '919800000101', first_name: 'Riya', last_name: '', email: '', gender: '', created_at: '2026-10-01 10:00:00', assigned_agent_id: null, assigned_agent: '', bot_reply_label: 'active', ai_reply_label: 'active', label_names: 'VIP', custom_fields: 'city:Mumbai' },
+    { subscriber_id: 106, chat_id: 'BD.2035698430387918', first_name: 'No phone', created_at: '2026-10-01 10:00:00' },
+    { subscriber_id: 102, chat_id: '919800000102', first_name: 'Old 1', created_at: '2026-09-01 10:00:00' },
+    { subscriber_id: 103, chat_id: '919800000103', first_name: 'Old 2', created_at: '2026-09-01 10:00:00' },
+    { subscriber_id: 104, chat_id: '919800000104', first_name: 'Old 3', created_at: '2026-09-01 10:00:00' },
+    { subscriber_id: 105, chat_id: '919800000105', first_name: 'Never fetched', created_at: '2026-09-01 10:00:00' },
   ], nextOffset: 2 } },
+  conversationOld: { status: 200, body: { status: '1', message: [
+    { sender: 'user', message_content: JSON.stringify({ entry: [{ changes: [{ field: 'messages', value: { messages: [{ id: 'wamid.OLD', from: '919800000102', timestamp: String(Date.parse('2026-11-01T10:00:00Z') / 1000), type: 'text', text: { body: 'old' } }] } }] }] }) },
+  ], nextOffset: null } },
   conversation101: { status: 200, body: { status: '1', message: [
     { sender: 'bot', message_content: '{"message":"hello"}' },
     { sender: 'user', message_content: JSON.stringify({ entry: [{ changes: [{ field: 'messages', value: { contacts: [{ wa_id: '919800000101', profile: { name: 'Riya' } }], messages: [{ id: 'wamid.POLL1', from: '919800000101', timestamp: String(Date.parse('2026-12-04T10:00:00Z') / 1000), type: 'text', text: { body: 'Hi, is the salon open today?' } }] } }] }] }) },

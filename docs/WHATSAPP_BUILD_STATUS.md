@@ -103,9 +103,10 @@ Log in to the staff app as `owner@glamour.in`, open **Simulator**, type as a cus
 13. **Owner assistant is deterministic** (dashboard queries and pattern rules), not the AI receptionist: owner data never goes to the LLM.
 14. **Reminder buttons capped at 3** (Meta limit); everything else is understood as text.
 
+15. **ChatSync's own MCP server is not used by the engine or our agents.** ChatSync offers one (`https://mcp.chatsyncs.com/mcp`, the same API key). Sending, labelling or editing contacts through it would skip our consent checks, caps, cost log, audit and hold-outs, and would tie agent workflows to one vendor. Agents use the VectorScale tools; a human may use ChatSync's MCP read-only (a key limited to read endpoints) for checking things on ChatSync's side.
 ## Known gaps
 - PWA push notifications are not built (WhatsApp only).
-- ChatSync's webhook payload, signature and subscriber field names are not confirmed by ChatSync yet (see above).
+- ChatSync's webhook payload and signature are not documented by ChatSync (their developer site, checked 2026-12-05, has no webhook page). Subscriber field names are now confirmed from their Developer API docs (`chat_id`, `first_name`, … no last-message time) and the recovery poller follows them.
 - Voice notes are stored and shown but not transcribed.
 - Link clicks in messages are not tracked (bookings are the measure).
 - The customer app's stylist picker does not read `stylists.mode` yet (UI session).

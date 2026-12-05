@@ -168,27 +168,35 @@ export class ChatSyncProvider implements WhatsAppProvider {
 
   /**
    * Recovery poller (gap G1): subscribers ordered by latest message, then page 1 of each changed conversation.
-   * Field names of subscriber rows are not documented: confirm against a live account.
+   * Subscriber rows (Developer API "Subscriber Get"): subscriber_id, chat_id (the phone in digits, or "BD.…" for a
+   * contact without a phone, which we skip), first_name, last_name, created_at, labels… and no last-message time.
+   * So the walk stops at the first row older than `since` when a time is present, else after 3 conversations in a
+   * row with nothing new (the list is ordered by latest message).
    */
   async pollInbound(number: NumberRef, since: Date): Promise<InboundEvent[]> {
     const out: InboundEvent[] = [];
+    let quiet = 0;
     for (let page = 1; page <= 5; page++) {
       const r = await this.call(number, '/whatsapp/subscriber/list', { phone_number_id: number.phone_number_id, limit: '50', offset: String(page), orderBy: '1' }, 'get');
       const subs = Array.isArray(r.message) ? r.message : [];
       let older = false;
       for (const s of subs) {
-        const lastAt = s.last_message_at ?? s.last_conversation_at ?? s.updated_at;
+        const lastAt = s.last_message_at ?? s.last_conversation_at;
         if (lastAt && new Date(lastAt) < since) { older = true; break; }
-        const phone = String(s.phone_number ?? s.chat_id ?? '');
-        if (!phone) continue;
+        const phone = String(s.chat_id ?? s.phone_number ?? '').replace(/^\+/, '');
+        if (!/^\d{8,15}$/.test(phone)) continue;
+        let found = false;
         const conv = await this.call(number, '/whatsapp/get/conversation', { phone_number_id: number.phone_number_id, phone_number: phone, limit: '20', offset: '1' }, 'get');
         for (const row of Array.isArray(conv.message) ? conv.message : []) {
           if (row.sender !== 'user') continue;
           let content: any = row.message_content;
           try { content = typeof content === 'string' ? JSON.parse(content) : content; } catch { continue; }
           const evs = parseMetaWebhook(content).filter((e) => e.type === 'message' && new Date(e.at) >= since);
+          if (evs.length) found = true;
           out.push(...evs);
         }
+        quiet = found ? 0 : quiet + 1;
+        if (!lastAt && quiet >= 3) { older = true; break; }
       }
       if (older || subs.length < 50 || r.nextOffset == null) break;
     }
