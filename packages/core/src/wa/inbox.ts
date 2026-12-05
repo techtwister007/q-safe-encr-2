@@ -210,6 +210,7 @@ export async function alertUnanswered(ctx: Ctx) {
     if (ctx.now.getTime() - new Date(c.awaiting_reply_since).getTime() < mins * 60_000) continue;
     await alertOwner(ctx, c, `Chat with ${c.name ?? `…${String(c.phone).slice(-4)}`} has waited ${mins}+ minutes for a reply`, `unanswered:${c.id}:${new Date(c.awaiting_reply_since).toISOString()}`);
     await q(ctx, 'UPDATE wa.conversations SET alerted_at = $2 WHERE id = $1', [c.id, ctx.now]);
+    await (await import('./calls.ts')).requestCallFor(ctx, c, 'no_reply', `waited ${mins}+ minutes`);
     n++;
   }
   return { alerted: n };

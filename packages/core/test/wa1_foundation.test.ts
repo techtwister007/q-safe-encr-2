@@ -326,8 +326,8 @@ describe('engine with the fake provider', () => {
     await run(at(40));
     const ask = fakeWa.lastTo('+919800000210')!;
     expect((ask.msg as any).body).toContain('Which one is this about?');
-    expect((ask.msg as any).body).toMatch(/1\. Hair Hub\n2\. Zen Spa/);
-    await sys((ctx) => wa.simulateInbound(ctx, B(), { phone: '+919800000210', text: '2' }), at(41));
+    expect((ask.msg as any).buttons.map((b: any) => b.title)).toEqual(['Hair Hub', 'Zen Spa']); // a tap, not "reply with the number"
+    await sys((ctx) => wa.simulateInbound(ctx, B(), { phone: '+919800000210', button_id: `route:${third.id}`, button_title: 'Zen Spa' }), at(41));
     await run(at(41));
     const zenConv = await sys((ctx) => one(ctx, 'SELECT * FROM wa.conversations WHERE business_id = $1 AND phone = $2', [third.id, '+919800000210']));
     const lastIn = await sys((ctx) => one(ctx, `SELECT body FROM wa.messages WHERE conversation_id = $1 AND direction = 'in' ORDER BY created_at DESC LIMIT 1`, [zenConv.id]));

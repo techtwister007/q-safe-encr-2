@@ -9,7 +9,7 @@ import { customerBalances } from '../services/ledger.ts';
 import { openComplaint, submitFeedback } from '../services/operations.ts';
 import { customerLinks } from '../services/urls.ts';
 import { bookFromChat, findSlots } from './actions.ts';
-import { getSession, registerAction, registerNodeHandler, setSession, type ActionContext } from './bot.ts';
+import { getSession, registerAction, registerNodeHandler, setSession, type ActionContext, type Session } from './bot.ts';
 import { conversationFor, windowOpen, type Conversation } from './conversations.ts';
 import { requestHandover } from './inbox.ts';
 import { BTN } from './library.ts';
@@ -156,8 +156,20 @@ registerAction('rate_happy', async ({ ctx, conv, ref }: ActionContext) => {
   await sendReferralInvite(ctx, conv, new Date(ctx.now.getTime() + 2 * 3600_000));
   await afterVisitChain(ctx, conv, ref);
 });
-registerAction('rate_ok', async ({ ctx, conv, ref }) => { await setSession(ctx, conv, 'review.ok', { order_id: ref }); await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'service_reply', render: { kind: 'text', body: 'Thanks for telling us. What could we do better?' } }); });
-registerAction('rate_unhappy', async ({ ctx, conv, ref }) => { await setSession(ctx, conv, 'review.unhappy', { order_id: ref }); await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'service_reply', render: { kind: 'text', body: "We're sorry. What went wrong?" } }); });
+/** What could be better: tap a reason (typing is optional, only for "Something else"). */
+const REVIEW_REASONS: Record<string, string> = { wait: 'Waiting time', service: 'The service', staff: 'Staff behaviour', price: 'Price', clean: 'Cleanliness', other: 'Something else' };
+const reasonButtons = (keys: string[]) => keys.map((k) => ({ id: `act:review_reason:${k}`, title: REVIEW_REASONS[k] }));
+registerAction('rate_ok', async ({ ctx, conv, ref }) => { await setSession(ctx, conv, 'review.ok', { order_id: ref }); await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'service_reply', render: { kind: 'buttons', body: 'Thanks for telling us. What could we do better?', buttons: reasonButtons(['wait', 'price', 'other']) } }); });
+registerAction('rate_unhappy', async ({ ctx, conv, ref }) => { await setSession(ctx, conv, 'review.unhappy', { order_id: ref }); await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'service_reply', render: { kind: 'buttons', body: "We're sorry. What went wrong?", buttons: reasonButtons(['wait', 'service', 'other']) } }); });
+registerAction('review_reason', async ({ ctx, conv, ref }) => {
+  const session = await getSession(ctx, conv);
+  if (!session?.node?.startsWith('review.')) return;
+  if (ref === 'other' || !ref || !REVIEW_REASONS[ref]) {
+    await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'service_reply', render: { kind: 'text', body: 'Please tell us in a few words. The owner reads every message.' } });
+    return;
+  }
+  await finishReview(ctx, conv, session, REVIEW_REASONS[ref]);
+});
 registerAction('rate', async ({ ctx, conv, ref }) => {
   // bill button "Rate your visit": the same three choices
   await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'post_visit_feedback_review', ref, render: { kind: 'buttons', body: 'How was your visit today?', buttons: [BTN.loved, BTN.ok, BTN.unhappy] } });
@@ -165,24 +177,28 @@ registerAction('rate', async ({ ctx, conv, ref }) => {
 registerNodeHandler('review.', async (ctx, conv, session, a) => {
   const comment = a.text.trim().slice(0, 1000);
   if (!comment || a.buttonId) return false;
+  return finishReview(ctx, conv, session, comment);
+});
+async function finishReview(ctx: Ctx, conv: Conversation, session: Session, comment: string) {
   const unhappy = session.node === 'review.unhappy';
   await recordRating(ctx, conv, session.vars?.order_id ?? null, unhappy ? 1 : 3, comment);
   await setSession(ctx, conv, 'idle', {}, { replaceVars: true });
+  if (unhappy) await (await import('./calls.ts')).requestCallFor(ctx, conv, 'unhappy', comment.slice(0, 200));
   const f = await flags(ctx, conv.business_id);
   const link = f['reviews.routing'] === 'soft' ? await googleLink(ctx, conv.business_id) : null;
   const body = unhappy ? `Thank you for telling us, and we're sorry. The owner will personally look into this today.${link ? `\n\nYou can also review us on Google: ${link}` : ''}` : `Thank you, we'll work on it!${link ? `\nYou can also review us on Google: ${link}` : ''}`;
   await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'journey', type: 'service_reply', render: { kind: 'text', body } });
   return true;
-});
+}
 registerAction('rebook_yes', async ({ ctx, conv }) => {
   const s = await getSession(ctx, conv);
   const r = s?.vars?.rebook;
   if (!r) return;
   const slots = await findSlots(ctx, conv.business_id, { item_id: r.item_id, date: r.date, staff_id: r.staff_id ?? null });
   const pick = slots.slots[0];
-  if (!pick) { await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'text', body: 'That day is full. Type "book" to choose another day.' } }); return; }
+  if (!pick) { await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'buttons', body: 'That day is full. Pick another day in a few taps, or we can call you.', buttons: [BTN.book, BTN.callme] } }); return; }
   try { await bookFromChat(ctx, conv, { item_id: r.item_id, start_at: pick.start_at, staff_id: r.staff_id ?? null, mode: 'auto', source: 'whatsapp' }); }
-  catch (e) { if (!(e instanceof AppError)) throw e; await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'text', body: `${e.message} Type "book" to choose another time.` } }); }
+  catch (e) { if (!(e instanceof AppError)) throw e; await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'buttons', body: `${e.message} Pick another time in a few taps, or we can call you.`, buttons: [BTN.book, BTN.callme] } }); }
 });
 registerAction('rebook_other', async ({ ctx, conv }) => { await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'buttons', body: 'No problem. Book whenever it suits you.', buttons: [BTN.book, BTN.menu] } }); });
 registerAction('referral_share', async ({ ctx, conv }) => { await sendReferralInvite(ctx, conv); });
@@ -191,7 +207,7 @@ registerAction('keep_one', async ({ ctx, conv }) => { await requestHandover(ctx,
 for (const [id, reason] of [['why_price', 'price'], ['why_service', 'service'], ['why_other', 'other']] as const) {
   registerAction(id, async ({ ctx, conv }) => {
     if (conv.customer_id) await q(ctx, `UPDATE customers SET tags = array_append(array_remove(tags, $2), $2) WHERE id = $1`, [conv.customer_id, `left:${reason}`]);
-    await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'text', body: reason === 'other' ? 'Thank you. Tell us more if you like; the owner reads every message.' : 'Thank you for telling us. The owner will see this.' } });
+    await queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: 'service_reply', render: { kind: 'text', body: reason === 'other' ? 'Thank you. Tell us more if you like (optional); the owner reads every message.' : 'Thank you for telling us. The owner will see this.' } });
   });
 }
 registerAction('advance_paid', async ({ ctx, conv, ref }) => {

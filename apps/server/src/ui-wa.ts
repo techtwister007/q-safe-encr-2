@@ -58,6 +58,29 @@ async function waThread(el){
 }
 
 // ───────── WhatsApp settings ─────────
+// ───────── To call (reception) ─────────
+VIEWS.calls = async (m) => {
+  const [list, st] = await Promise.all([api('GET', B('/wa/calls')), api('GET', B('/wa/calls/stats'))]);
+  const rs = (p) => p ? '₹'+Math.round(p/100).toLocaleString('en-IN') : '';
+  const when = (t) => { const d = new Date(t); return d <= new Date() ? 'now' : d.toLocaleString('en-IN', {weekday:'short', hour:'numeric', minute:'2-digit'}); };
+  const at = (k) => { const d = new Date(); if (k==='1h') d.setHours(d.getHours()+1); else if (k==='eve') { d.setHours(18,0,0,0); if (d <= new Date()) d.setDate(d.getDate()+1); } else { d.setDate(d.getDate()+1); d.setHours(11,0,0,0); } return d.toISOString(); };
+  m.innerHTML = '<div class="box"><h2>To call</h2><p>'+st.due_now+' due now · '+st.open+' open · last 30 days: '+st.done+' called, '+st.booked+' booked</p>'
+    + '<div class="row"><input id="cph" placeholder="Phone"><input id="cnm" placeholder="Name (optional)"><input id="cnt" placeholder="Note, e.g. asked bridal price"><button id="cadd">Add to call list</button></div></div>'
+    + (list.map(t=>'<div class="box"><div class="row"><b>'+h(t.name||t.phone)+'</b> <a class="btn" href="'+h(t.tel)+'">📞 '+h(t.phone)+'</a> '
+      + '<span class="badge '+(t.priority===1?'bad':t.priority===2?'warn':'')+'">'+(t.due_now?'due now':'due '+h(when(t.due_at)))+'</span>'
+      + t.reason_labels.map(r=>'<span class="badge">'+h(r)+'</span>').join('')+(t.lead_value?'<span class="badge good">~'+rs(t.lead_value)+'</span>':'')+(t.attempts?'<span class="muted"> · tried '+t.attempts+'×</span>':'')+'</div>'
+      + (t.detail?'<p class="muted">'+h(t.detail)+'</p>':'')+(t.last_message?'<p>Last message: “'+h(String(t.last_message).slice(0,140))+'” <span class="muted">'+ago(t.last_message_at)+'</span></p>':'')+(t.note?'<p class="muted">'+h(t.note)+'</p>':'')
+      + '<div class="row"><button data-co="booked" data-id="'+t.id+'">Booked</button><button class="sec" data-co="no_answer" data-id="'+t.id+'">No answer</button>'
+      + '<select data-cb="'+t.id+'"><option value="">Call back…</option><option value="1h">In 1 hour</option><option value="eve">This evening</option><option value="tom">Tomorrow 11 am</option></select>'
+      + '<select data-ni="'+t.id+'"><option value="">Not interested…</option><option>Price too high</option><option>Booked elsewhere</option><option>Just checking</option><option>Later</option><option>Other</option></select>'
+      + '<button class="sec" data-co="wrong_number" data-id="'+t.id+'">Wrong number</button></div></div>').join('') || '<div class="box"><p class="muted">Nobody to call right now.</p></div>');
+  const done = async (id, body) => { await api('POST', B('/wa/calls/'+id+'/outcome'), body); toast(body.outcome==='no_answer'?'Sent them a WhatsApp: back on the list tomorrow':'Saved'); VIEWS.calls(m); };
+  m.querySelectorAll('[data-co]').forEach(b=>b.onclick=()=>guard(()=>done(b.dataset.id, {outcome:b.dataset.co})));
+  m.querySelectorAll('[data-cb]').forEach(s=>s.onchange=()=>s.value&&guard(()=>done(s.dataset.cb, {outcome:'callback', callback_at: at(s.value)})));
+  m.querySelectorAll('[data-ni]').forEach(s=>s.onchange=()=>s.value&&guard(()=>done(s.dataset.ni, {outcome:'not_interested', reason: s.value})));
+  $('#cadd').onclick = ()=>guard(async()=>{ await api('POST', B('/wa/calls'), {phone:$('#cph').value, name:$('#cnm').value||null, note:$('#cnt').value||null}); toast('Added'); VIEWS.calls(m); });
+};
+
 VIEWS.wa = async (m) => {
   const [fl, nums, tpl, flow, faq, usage] = await Promise.all([api('GET', B('/flags')), api('GET', '/wa/numbers?business_id='+BIZ.id), api('GET', B('/wa/templates/status')).catch(()=>[]), api('GET', B('/wa/flow')), api('GET', B('/wa/faq')), api('GET', B('/wa/ai/usage')).catch(()=>null)]);
   const keys = Object.keys(fl).filter(k=>/^(whatsapp\.|journeys\.|stylists\.|referral\.|reviews\.routing|messaging\.whatsapp_mode)/.test(k));

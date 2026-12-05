@@ -201,6 +201,8 @@ export async function expireProposals(ctx: Ctx) {
       await q(ctx, `UPDATE wa.ai_proposals SET status = 'auto_confirmed', decided_at = $2, decided_by = 'system' WHERE id = $1`, [p.id, ctx.now]);
     } else {
       await q(ctx, `UPDATE wa.ai_proposals SET status = 'escalated' WHERE id = $1`, [p.id]);
+      const pc = await one(ctx, 'SELECT * FROM wa.conversations WHERE id = $1', [p.conversation_id]);
+      if (pc) await (await import('./calls.ts')).requestCallFor(ctx, pc, 'proposal_expired', 'confirm the AI-proposed time with the customer');
       await alertOwner(ctx, { business_id: p.business_id, id: p.conversation_id }, 'A booking proposed by the AI has waited 15 minutes for confirmation. Open the inbox to confirm it.', `proposal:${p.id}`);
     }
     n++;

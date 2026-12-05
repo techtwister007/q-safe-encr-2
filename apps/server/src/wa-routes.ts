@@ -121,6 +121,17 @@ route({ method: 'GET', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', sum
 route({ method: 'POST', path: `${B}/wa/saved-replies`, tag: 'whatsapp-inbox', summary: 'Create or update a saved reply', mcp: 'wa_save_reply',
   body: z.object({ id: zId.optional(), title: z.string().min(1).max(60), body: z.string().min(1).max(4000) }), handler: ({ ctx, bid, body }) => wa.saveReply(ctx, bid, body) });
 route({ method: 'DELETE', path: `${B}/wa/saved-replies/:id`, tag: 'whatsapp-inbox', summary: 'Delete a saved reply', handler: ({ ctx, bid, params }) => wa.deleteSavedReply(ctx, bid, params.id) });
+// "To call" list for reception
+route({ method: 'GET', path: `${B}/wa/calls`, tag: 'whatsapp-inbox', summary: 'To-call list: people who need a phone call (asked for one, ad enquiries, high-value, unhappy, no-shows, not on WhatsApp…), most urgent first, with reasons and the last message', mcp: 'wa_list_calls',
+  query: z.object({ status: z.enum(['open', 'done']).optional(), limit: z.coerce.number().int().min(1).max(300).optional() }), handler: ({ ctx, bid, query }) => wa.listCalls(ctx, bid, query) });
+route({ method: 'GET', path: `${B}/wa/calls/stats`, tag: 'whatsapp-inbox', summary: 'To-call list counts: open, due now, done and booked in the last N days', mcp: 'wa_call_stats',
+  query: z.object({ days: z.coerce.number().int().min(1).max(365).optional() }), handler: ({ ctx, bid, query }) => { core.requirePerm(ctx, bid, 'inbox.read'); return wa.callStats(ctx, bid, query.days ?? 30); } });
+route({ method: 'POST', path: `${B}/wa/calls`, tag: 'whatsapp-inbox', summary: 'Add someone to the to-call list (e.g. a walk-in who asked a price and left). Never invent phone numbers', mcp: 'wa_add_call',
+  body: z.object({ phone: z.string().min(6), name: z.string().max(80).nullable().optional(), note: z.string().max(500).nullable().optional(), due_at: z.string().datetime().nullable().optional(), priority: z.union([z.literal(1), z.literal(2), z.literal(3)]).optional() }),
+  handler: ({ ctx, bid, body }) => wa.addCall(ctx, bid, body) });
+route({ method: 'POST', path: `${B}/wa/calls/:id/outcome`, tag: 'whatsapp-inbox', summary: 'Close or reschedule a call: booked, callback (callback_at), not_interested (reason), no_answer (sends "we just tried calling" with tap replies; back tomorrow, 3 tries), wrong_number', mcp: 'wa_call_outcome',
+  body: z.object({ outcome: z.enum(['booked', 'callback', 'not_interested', 'no_answer', 'wrong_number']), callback_at: z.string().datetime().nullable().optional(), reason: z.string().max(200).nullable().optional(), note: z.string().max(500).nullable().optional() }),
+  handler: ({ ctx, bid, params, body }) => wa.callOutcome(ctx, bid, params.id, body) });
 route({ method: 'GET', path: `${B}/wa/inbox-stats`, tag: 'whatsapp-inbox', summary: 'Response times: median first response, average response, chats awaiting a reply', mcp: 'wa_inbox_stats',
   query: z.object({ days: z.coerce.number().int().max(365).optional() }), handler: ({ ctx, bid, query }) => wa.inboxStats(ctx, bid, query.days) });
 

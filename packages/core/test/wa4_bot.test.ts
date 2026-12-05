@@ -39,25 +39,76 @@ describe('chatbot, AI receptionist, packs, login with WhatsApp', () => {
     expect(lead).toMatchObject({ source: 'whatsapp', status: 'new' });
   });
 
-  it('books with buttons: category → service → day → time → confirm (same slot API as the app)', async () => {
+  it('books with taps only: quick services → More ▸ pages → day → part of day → time → confirm; never asks to type', async () => {
     const p = '+919800000502';
-    let r = await chat(p, { button: 'act:book', title: 'Book' });
-    expect(r[0].body).toMatch(/1\. Hair\n2\. Skin\n3\. Grooming\n4\. Bridal & Makeup/);
-    r = await chat(p, '1');
-    expect(r[0].titles.slice(0, 2)).toEqual(['Haircut (₹300)', 'Hair spa (₹1,200)']);
-    r = await chat(p, { button: 'opt:0' });
+    const seen: { body: string; titles: string[] }[] = [];
+    const tap = async (button: string) => { const r = await chat(p, { button, title: button }); seen.push(...r); return r; };
+    let r = await tap('act:book');
+    expect(r[0].body).toMatch(/^What would you like to book\?\n\nFull menu with prices: http.*\/book$/);
+    expect(r[0].titles).toEqual(['Haircut ₹300', 'Hair spa ₹1,200', 'Other services ▸']); // most booked first, then the menu
+    r = await tap('opt:2');
+    expect(r[0]).toMatchObject({ body: 'Which kind of service?', titles: ['Hair', 'Skin', 'More ▸'] });
+    r = await tap('opt:more');
+    expect(r[0].titles).toEqual(['Grooming', 'Bridal & Makeup']);
+    r = await tap('opt:0');
+    expect(r[0]).toMatchObject({ body: 'Hair: which service?', titles: ['Haircut ₹300', 'Hair spa ₹1,200', 'Hair colour'] });
+    r = await tap('opt:0');
     expect(r[0].titles).toEqual(['Men (₹300)', 'Women (₹500)']);
-    r = await chat(p, { button: 'opt:1' });
-    expect(r[0].body).toMatch(/Which day\?[\s\S]*1\. today\n2\. tomorrow/);
-    r = await chat(p, '2');
-    expect(r[0].body).toMatch(/Free times on tomorrow:\n1\. 10 am/);
-    r = await chat(p, '1');
+    r = await tap('opt:1');
+    expect(r[0]).toMatchObject({ body: 'Which day?', titles: ['Today', 'Tomorrow', 'More ▸'] });
+    r = await tap('opt:1');
+    expect(r[0].body).toBe('Tomorrow: when suits you?');
+    expect(r[0].titles.map((t: string) => t.replace(/ \(\d+\)/, ''))).toEqual(['Morning', 'Afternoon', 'Evening']);
+    r = await tap('opt:0');
+    expect(r[0]).toMatchObject({ body: 'Tomorrow, morning:', titles: ['10 am', '10:30 am', 'More ▸'] });
+    r = await tap('opt:0');
     expect(r[0].body).toMatch(/Please confirm: Haircut \(Women\), tomorrow at 10 am\. ₹500, pay at the salon/);
     expect(r[0].titles).toEqual(['Confirm', 'Change time', 'Menu']);
-    r = await chat(p, { button: 'opt:confirm' });
+    r = await tap('opt:confirm');
     const b = await sys((ctx) => one(ctx, `SELECT b.status, b.source FROM bookings b JOIN customers c ON c.id = b.customer_id WHERE c.phone = $1`, [p]));
     expect(b).toMatchObject({ status: 'confirmed', source: 'whatsapp' });
     expect(r.some((x) => /confirmed/.test(x.body))).toBe(true); // core's confirmation, free inside the window
+    // the next time: "Same as last time" first
+    r = await tap('act:book');
+    expect(r[0].body).toMatch(/Last time: Haircut/);
+    expect(r[0].titles[0]).toBe('Same as last time');
+    // every step was a tap: no message asked the customer to type or reply with a number
+    for (const m of seen) {
+      expect(m.body, m.body).not.toMatch(/reply with a number|\btype\b/i);
+      expect(m.titles.length, m.body).toBeGreaterThan(0);
+    }
+  });
+
+  it('dead ends are buttons too: a taken slot shows the next free times; a full week offers next week, waitlist, call back', async () => {
+    const p = '+919800000512';
+    const tap = (button: string) => chat(p, { button, title: button });
+    await tap('act:book'); await tap('opt:0'); // Haircut
+    await tap('opt:0'); // Men
+    await tap('opt:1'); // tomorrow
+    await tap('opt:0'); // morning
+    let r = await tap('opt:0'); // 10 am
+    // someone else takes 10 am meanwhile
+    const s = await sys((ctx) => one(ctx, `SELECT vars FROM wa.bot_sessions s JOIN wa.conversations c ON c.id = s.conversation_id WHERE c.phone = $1`, [p]));
+    const slot = s.vars.pending_slot;
+    // fill every chair at that time
+    for (let i = 0; i < 10; i++) {
+      const other = await sys((ctx) => createCustomer(ctx, A(), { name: `Other ${i}`, phone: `98000005${20 + i}`, force: true } as any));
+      const ok = await sys((ctx) => wa.bookFromChat(ctx, { business_id: A(), customer_id: other.id, phone: `+9198000005${20 + i}` } as any, { customer_id: other.id, item_id: slot.item_id, variant_id: slot.variant_id, start_at: slot.start_at, staff_id: null, mode: 'auto', source: 'whatsapp' }), new Date(clock)).then(() => true, () => false);
+      if (!ok) break;
+    }
+    r = await tap('opt:confirm');
+    expect(r[0].body).toMatch(/^Sorry, that time was just taken\. /);
+    expect(r[0].titles.length).toBeGreaterThan(1);
+    expect(r[0].body).not.toMatch(/\btype\b/i);
+    // nothing bookable (online booking limited to today, customer picks tomorrow)
+    await flag('booking.max_days_ahead', 0);
+    try {
+      const q2 = '+919800000514';
+      await chat(q2, { button: 'act:book' }); await chat(q2, { button: 'opt:0' }); await chat(q2, { button: 'opt:0' });
+      r = await chat(q2, { button: 'opt:1' });
+      expect(r[0].body).toMatch(/no free times/);
+      expect(r[0].titles).toEqual(['Try next week', 'Notify me', 'Call me back']);
+    } finally { await flag('booking.max_days_ahead', 30); }
   });
 
   it('AI receptionist understands Hinglish and proposes the slot (default mode propose); reception confirms with one tap', async () => {
@@ -173,10 +224,12 @@ describe('chatbot, AI receptionist, packs, login with WhatsApp', () => {
   it('abandoned booking: a free nudge after an hour with one-tap confirm', async () => {
     const p = '+919800000560';
     await chat(p, { button: 'act:book', title: 'Book' });
-    await chat(p, '3'); // Grooming
+    await chat(p, { button: 'opt:2' }); // Other services ▸
+    await chat(p, '3'); // Grooming (typing the number still works)
     await chat(p, { button: 'opt:0' }); // Beard trim
-    await chat(p, '2'); // tomorrow
-    await chat(p, '2'); // second slot → confirm screen
+    const day = await chat(p, { button: 'opt:1' }); // tomorrow
+    if (/when suits you/.test(day[0].body)) await chat(p, { button: 'opt:0' }); // morning
+    await chat(p, { button: 'opt:1' }); // second slot → confirm screen
     const later = tick(65);
     await sys((ctx) => wa.nudgeAbandoned(ctx), later);
     await wa.runEngine({ now: later, periodic: false });

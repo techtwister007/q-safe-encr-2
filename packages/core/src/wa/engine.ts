@@ -15,6 +15,7 @@ import { runJourneys } from './retention.ts';
 import { leadSlaAlerts, runLeadSequences } from './leads.ts';
 import { nudgeAbandoned } from './bot.ts';
 import { expireProposals } from './ai.ts';
+import { callTriggers } from './calls.ts';
 import { approveAllOnFake, syncLibrary, syncTemplateStatuses } from './templates.ts';
 
 type Job = (now: Date) => Promise<unknown>;
@@ -57,6 +58,7 @@ registerEngineJob('abandoned_bookings', 5 * 60_000, (now) => withTx(SYSTEM, (ctx
 registerEngineJob('ai_proposals', 60_000, (now) => withTx(SYSTEM, (ctx) => expireProposals(ctx), { now }));
 registerEngineJob('lead_sequences', 60_000, (now) => withTx(SYSTEM, (ctx) => runLeadSequences(ctx), { now }));
 registerEngineJob('lead_sla', 10 * 60_000, (now) => withTx(SYSTEM, (ctx) => leadSlaAlerts(ctx), { now }));
+registerEngineJob('call_triggers', 5 * 60_000, (now) => withTx(SYSTEM, (ctx) => callTriggers(ctx), { now }));
 registerEngineJob('journeys', 60 * 60_000, (now) => withTx(SYSTEM, (ctx) => runJourneys(ctx), { now }));
 registerEngineJob('optout_alarm', 10 * 60_000, (now) => withTx(SYSTEM, (ctx) => optOutAlarm(ctx), { now }));
 registerEngineJob('empty_slots', 30 * 60_000, (now) => withTx(SYSTEM, (ctx) => fillEmptySlots(ctx), { now }));

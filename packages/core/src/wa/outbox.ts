@@ -25,11 +25,12 @@ export async function consumeOutboxMessage(ctx: Ctx, m: any) {
   const mode = await salonMode(ctx, m.business_id);
   const info = typeInfo(m.type, m.category);
   const data: Record<string, unknown> = { business: b?.name ?? '', name: m.name ?? '', ...(m.data ?? {}), ...(m.links ?? {}) };
-  if (!data.name) data.name = 'there';
+  // a customer created from a chat without a WhatsApp profile name is called "WhatsApp contact": never say that to them
+  if (!data.name || data.name === 'WhatsApp contact') data.name = 'there';
   const number = await numberForBusiness(ctx, m.business_id);
   const conv = await conversationFor(ctx, m.business_id, m.phone, number?.id ?? null, m.name);
   if (m.recipient !== 'customer' && !conv.private) await q(ctx, `UPDATE wa.conversations SET private = true, labels = array_append(labels, $2) WHERE id = $1`, [conv.id, m.recipient === 'owner' ? 'owner' : 'vectorscale']);
-  let text: string = m.preview_text ?? '';
+  let text: string = String(m.preview_text ?? '').replace(/ WhatsApp contact\b/g, '');
   if (mode === 'B' && b) text = stripSalonPrefix(text, b.name);
   if (m.type === 'login_otp') text = `${data.code} is your login code for ${b?.name}. It is valid for 5 minutes. Do not share it.`;
   const ref = info.ref ? (data[info.ref] as string | undefined) ?? null : null;

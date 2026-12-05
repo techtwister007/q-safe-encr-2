@@ -349,6 +349,8 @@ export async function routeShared(ctx: Ctx, n: NumberRow, e: Extract<InboundEven
   if (n.provider === 'fake') fakeWa.noteInbound(n.id, phone, ctx.now);
   await noteInbound(ctx, conv, ctx.now);
   await queueOutgoing(ctx, { business_id: names[0].id, conversation: conv, source: 'system', type: 'service_reply', raw: true,
-    render: { kind: 'text', body: `Hi! This number sends messages for several salons. Which one is this about? Reply with the number:\n${names.map((x, i) => `${i + 1}. ${x.name}`).join('\n')}` } });
+    render: names.length <= 3
+      ? { kind: 'buttons', body: 'Hi! This number sends messages for several salons. Which one is this about?', buttons: names.map((x) => ({ id: `route:${x.id}`, title: String(x.name).slice(0, 20) })) }
+      : { kind: 'text', body: `Hi! This number sends messages for several salons. Which one is this about? Reply with the number:\n${names.map((x, i) => `${i + 1}. ${x.name}`).join('\n')}` } });
   return null;
 }

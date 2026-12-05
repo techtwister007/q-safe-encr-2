@@ -22,6 +22,7 @@ export const BTN = {
   stop: B('stop_offers', 'Stop offers'), menu: B('menu', 'Menu'), human: B('human', 'Talk to us'), yes: B('yes', 'Yes'), no: B('no', 'No'),
   approve: B('approve', 'Approve'), reject: B('reject', 'Reject'), view: B('view', 'View'), more: B('more', 'More'), offers: B('offers', 'Offers'),
   prices: B('prices', 'Prices'), waitlist: B('waitlist', 'Notify me'), topup: B('topup', 'Top up'), renew: B('renew', 'Renew'),
+  callme: B('call_me', 'Call me back'), onMyWay: B('on_my_way', 'On my way'), rebook: B('rebook_missed', 'Rebook'),
 };
 
 /** Per message type; types not listed fall back to their core category. */
@@ -51,6 +52,7 @@ export const TYPE_INFO: Record<string, Partial<TypeInfo>> = {
   loyalty_milestone: { category: 'marketing', buttons: [BTN.book, BTN.stop], holdout: true },
   membership_upsell: { category: 'marketing', buttons: [B('membership_info', 'Show me'), BTN.stop], holdout: true },
   lead_followup: { category: 'utility', buttons: [BTN.book, BTN.human] },
+  call_missed: { category: 'utility', buttons: [B('call_me', 'Call me later'), BTN.book, B('call_not_now', 'Not now')] },
   abandoned_booking: { category: 'utility', buttons: [B('resume_booking', 'Yes, confirm'), B('restart_booking', 'Pick another')] },
   campaign: { buttons: [BTN.book, BTN.stop], holdout: true },
   festival_wish: { buttons: [BTN.book, BTN.stop], holdout: true },
@@ -84,6 +86,7 @@ export const EXTRA_TEMPLATES: { key: string; category: 'transactional' | 'promot
   { key: 'loyalty_milestone', category: 'promotional', body: '{{business}}: {{name}}, you are only {{points_left}} points away from {{reward}}. Book your next visit: {{book_url}}' },
   { key: 'membership_upsell', category: 'promotional', body: '{{business}}: {{name}}, with {{membership}} you would have saved {{savings}} on your last {{visits}} visits. Want the details?' },
   { key: 'lead_followup', category: 'transactional', body: '{{business}}: Hi {{name}}, you asked about {{interest}}. {{message}}' },
+  { key: 'call_missed', category: 'transactional', body: '{{business}}: Hi {{name}}, we just tried calling you. When is a good time to call back?' },
   { key: 'abandoned_booking', category: 'transactional', body: '{{business}}: Still want {{slot}} for {{services}}? Tap to confirm.' },
   { key: 'last_minute_openings', category: 'promotional', body: '{{business}}: Last-minute openings tomorrow: {{slots}}. {{offer_line}} Book: {{book_url}}' },
   { key: 'prep_message', category: 'transactional', body: '{{business}}: Before your {{service}} on {{when}}: {{note}}' },

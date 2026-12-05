@@ -40,6 +40,9 @@ export async function waMetrics(ctx: Ctx, bid: string, from: string, to: string)
   const reviews = await one(ctx, `SELECT count(*) FILTER (WHERE rating >= 4)::int AS happy, count(*) FILTER (WHERE rating < 4)::int AS unhappy FROM feedback WHERE business_id = $1 AND created_at >= $2 AND created_at < $3`, [bid, start, end]);
   const optOuts = await one<{ n: number }>(ctx, `SELECT count(*)::int AS n FROM consent_events WHERE business_id = $1 AND status = 'opted_out' AND created_at >= $2 AND created_at < $3`, [bid, start, end]);
   const leads = await sourceRoi(ctx, bid, from.slice(0, 7)).catch(() => []);
+  const calls = await one(ctx, `SELECT count(*) FILTER (WHERE status = 'done' AND outcome <> 'booked_self')::int AS called, count(*) FILTER (WHERE outcome = 'booked')::int AS booked_on_call,
+      count(*) FILTER (WHERE outcome = 'booked_self')::int AS booked_after_message, count(*) FILTER (WHERE status = 'open')::int AS open
+    FROM wa.call_tasks WHERE business_id = $1 AND created_at >= $2 AND created_at < $3`, [bid, start, end]);
   const journeys = ['revisit_reminder', 'win_back', 'birthday_wish', 'membership_upsell', 'campaign'];
   const upl = [];
   for (const t of journeys) {
@@ -58,6 +61,7 @@ export async function waMetrics(ctx: Ctx, bid: string, from: string, to: string)
     leads, median_first_response_s: p50,
     bot: { conversations: convs?.conversations ?? 0, handovers: convs?.handed_over ?? 0, containment_pct: convs?.conversations ? Math.round(((convs.conversations - convs.handed_over) / convs.conversations) * 100) : null, booking_dropoff_by_step: dropoff },
     abandoned_recovered: recovered?.n ?? 0,
+    calls,
     no_show_rate_pct: noShow?.due ? Math.round((noShow.no_shows / noShow.due) * 1000) / 10 : null,
     referrals, reviews, opt_outs: optOuts?.n ?? 0,
     uplift: upl, incremental_revenue_paise: incremental, roi: cost ? Math.round((incremental / cost) * 10) / 10 : null,

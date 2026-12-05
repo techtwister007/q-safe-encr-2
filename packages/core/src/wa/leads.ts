@@ -83,6 +83,7 @@ export async function scoreLead(ctx: Ctx, leadId: string) {
   await q(ctx, `UPDATE leads SET score = $2, high_value = $3, sla_due_at = CASE WHEN $3 AND sla_due_at IS NULL THEN $4::timestamptz ELSE sla_due_at END WHERE id = $1`, [leadId, score, high, new Date(ctx.now.getTime() + 2 * 3600_000)]);
   if (high && !l.high_value && ['new', 'contacted', 'qualified'].includes(l.status)) {
     await alertOwner(ctx, { business_id: l.business_id, id: conv?.id ?? leadId }, `🔥 High-value lead: ${l.name ?? l.phone ?? 'new enquiry'}${value ? ` (~${rupee(value)})` : ''}. ${String(l.notes ?? '').replace(/\s+/g, ' ').slice(0, 300)} Reply within 2 hours.`, `hotlead:${leadId}`);
+    if (l.phone) await (await import('./calls.ts')).requestCall(ctx, { business_id: l.business_id, phone: l.phone, lead_id: leadId, conversation_id: conv?.id ?? null, name: l.name, reason: 'hot_lead', detail: value ? `~${rupee(value)}` : null });
   }
   return { score, high_value: high };
 }

@@ -143,11 +143,22 @@ async function say(ctx: Ctx, conv: Conversation, render: Render, extra: { ref?: 
   return queueOutgoing(ctx, { business_id: conv.business_id, conversation: conv, source: 'bot', type: extra.type ?? 'service_reply', render, ref: extra.ref ?? null });
 }
 const text = (ctx: Ctx, conv: Conversation, body: string) => say(ctx, conv, { kind: 'text', body });
-/** ≤3 choices as buttons, more as a numbered list (ChatSync allows 3 buttons, no list messages: gap G3). */
-async function choose(ctx: Ctx, conv: Conversation, body: string, opts: Opt[], node: string, vars: Record<string, unknown> = {}) {
-  await setSession(ctx, conv, node, { ...vars, options: opts });
-  if (opts.length <= 3) return say(ctx, conv, { kind: 'buttons', body, buttons: opts.map((o, i) => ({ id: `opt:${i}`, title: o.title.slice(0, 20) })) });
-  return text(ctx, conv, `${body}\n${opts.map((o, i) => `${i + 1}. ${o.title}`).join('\n')}\n\nReply with a number.`);
+/**
+ * Choices as buttons only: customers tap, never type. ChatSync allows 3 reply buttons and no list messages (gap G3),
+ * so longer lists come in pages of 2 + "More ▸" (the last page shows up to 3). Numbers and titles typed by hand
+ * still work. `footer` (e.g. a link to the full menu) is shown on the first page only.
+ */
+export const MORE_TITLE = 'More ▸';
+export function pageButtons(opts: Opt[], page: number) {
+  const start = page * 2;
+  const btn = (i: number) => ({ id: `opt:${i}`, title: opts[i].title.slice(0, 20) });
+  if (opts.length - start <= 3) return opts.slice(start, start + 3).map((_, k) => btn(start + k));
+  return [btn(start), btn(start + 1), { id: 'opt:more', title: MORE_TITLE }];
+}
+async function choose(ctx: Ctx, conv: Conversation, body: string, opts: Opt[], node: string, vars: Record<string, unknown> = {}, o: { footer?: string | null; page?: number } = {}) {
+  const page = o.page ?? 0;
+  await setSession(ctx, conv, node, { ...vars, options: opts, page, choose_body: body });
+  return say(ctx, conv, { kind: 'buttons', body: page === 0 && o.footer ? `${body}\n\n${o.footer}` : body, buttons: pageButtons(opts, page) });
 }
 function pickOption(session: Session | null, a: InboundContext): Opt | null {
   const opts: Opt[] = session?.vars?.options ?? [];
@@ -219,7 +230,7 @@ export async function onCustomerMessage(a: InboundContext) {
   if (isInappropriate(a.text)) { await aiReply(ctx, conv, a.text); return; }
   if (a.event.message.kind === 'media' && ['audio', 'voice'].includes(a.event.message.media_type)) {
     // voice notes: transcription adapter not connected yet (switch whatsapp.voice_transcription)
-    await say(ctx, conv, { kind: 'buttons', body: 'Sorry, we can\'t listen to voice notes here yet. Please type your message, or tap below and we\'ll call you.', buttons: [BTN.human, BTN.menu] });
+    await say(ctx, conv, { kind: 'buttons', body: 'Sorry, we can\'t listen to voice notes here yet. Tap below: we\'ll call you back, or book in a few taps.', buttons: [BTN.callme, BTN.book, BTN.menu] });
     return;
   }
   if (a.event.message.kind === 'media') {
@@ -266,7 +277,7 @@ async function startIntent(ctx: Ctx, conv: Conversation, intent: Intent | string
   const bid = conv.business_id;
   switch (intent) {
     case 'greeting': case 'menu': return sendMenu(ctx, conv);
-    case 'thanks': return text(ctx, conv, 'You\'re welcome! 😊 Type "menu" any time.');
+    case 'thanks': return say(ctx, conv, { kind: 'buttons', body: 'You\'re welcome! 😊', buttons: [BTN.book, BTN.menu] });
     case 'book': return startBooking(ctx, conv);
     case 'prices': {
       const cats = await categoriesWithItems(ctx, bid);
@@ -366,15 +377,44 @@ async function startBooking(ctx: Ctx, conv: Conversation, preset: { item_id?: st
     if (fam.length > 1) return choose(ctx, conv, 'Who is this booking for?', [...fam.map((c) => ({ id: c.id, title: c.name })), { id: 'new', title: 'Someone else' }], 'book.for');
   }
   const cats = await categoriesWithItems(ctx, bid);
-  if (!cats.length) return text(ctx, conv, 'Our online menu is being set up. A team member will help you book.');
+  if (!cats.length) return say(ctx, conv, { kind: 'buttons', body: 'Our online menu is being set up. Tap below and a team member will book you in.', buttons: [BTN.callme, BTN.human] });
+  const all = cats.flatMap((c) => c.items);
+  if (all.length <= 3) return choose(ctx, conv, 'What would you like to book?', all.map((i) => ({ id: i.id, title: serviceTitle(i) })), 'book.service');
+  // first screen: "Same as last time" for a returning customer, the most booked services, then the full menu
+  const forCustomer = (preset as any).for_customer_id ?? conv.customer_id;
+  const last = forCustomer ? await one(ctx, `SELECT l.item_id, i.name, s.name AS staff FROM booking_lines l JOIN bookings b ON b.id = l.booking_id JOIN catalogue_items i ON i.id = l.item_id LEFT JOIN staff s ON s.id = l.staff_id
+    WHERE b.business_id = $1 AND b.customer_id = $2 AND b.status IN ('completed','arrived','confirmed') ORDER BY b.start_at DESC LIMIT 1`, [bid, forCustomer]) : null;
+  const ids = new Set(all.map((i) => i.id));
+  const popular = (await q(ctx, `SELECT l.item_id FROM booking_lines l JOIN bookings b ON b.id = l.booking_id WHERE b.business_id = $1 AND b.start_at > $2 GROUP BY 1 ORDER BY count(*) DESC LIMIT 5`,
+    [bid, new Date(ctx.now.getTime() - 90 * 86400000)])).map((r) => r.item_id as string).filter((id) => ids.has(id));
+  const quick: Opt[] = [];
+  if (last && ids.has(last.item_id)) quick.push({ id: last.item_id, title: 'Same as last time' });
+  for (const id of [...popular, ...all.map((i) => i.id)]) {
+    if (quick.length >= 2) break;
+    if (!quick.some((x) => x.id === id)) quick.push({ id, title: serviceTitle(all.find((i) => i.id === id)!) });
+  }
+  quick.push({ id: '__all', title: 'Other services ▸' });
+  const body = last && ids.has(last.item_id) ? `What would you like to book? Last time: ${last.name}${last.staff ? ` with ${last.staff}` : ''}.` : 'What would you like to book?';
+  return choose(ctx, conv, body, quick, 'book.quick', {}, { footer: `Full menu with prices: ${await appLink(ctx, bid, '/book')}` });
+}
+
+function serviceTitle(i: { name: string } & Parameters<typeof priceText>[0]) {
+  const price = priceText(i).replace(' (final price after a quick look)', '+');
+  const t = `${i.name} ${price}`;
+  return t.length <= 20 ? t : i.name.slice(0, 20);
+}
+
+/** Every service category as a tap choice (one category: its services straight away). */
+async function chooseCategory(ctx: Ctx, conv: Conversation) {
+  const cats = await categoriesWithItems(ctx, conv.business_id);
   if (cats.length === 1) return chooseService(ctx, conv, cats[0].name);
-  return choose(ctx, conv, 'What would you like to book?', cats.map((c) => ({ id: c.name, title: c.name })), 'book.category');
+  return choose(ctx, conv, 'Which kind of service?', cats.map((c) => ({ id: c.name, title: c.name })), 'book.category');
 }
 
 async function chooseService(ctx: Ctx, conv: Conversation, category: string): Promise<unknown> {
   const cat = (await categoriesWithItems(ctx, conv.business_id)).find((c) => c.name === category);
   if (!cat) return startBooking(ctx, conv);
-  return choose(ctx, conv, `${category}: which service?`, cat.items.slice(0, 12).map((i) => ({ id: i.id, title: `${i.name} (${priceText(i).replace(' (final price after a quick look)', '+')})` })), 'book.service');
+  return choose(ctx, conv, `${category}: which service?`, cat.items.map((i) => ({ id: i.id, title: serviceTitle(i) })), 'book.service');
 }
 
 /** Stylist step obeys `stylists.mode` (spec §25): off and balanced never ask (balanced keeps a returning customer's stylist when free). */
@@ -392,22 +432,37 @@ async function askStaffOrDate(ctx: Ctx, conv: Conversation, vars: { item_id: str
   const tz = (await one<{ timezone: string }>(ctx, 'SELECT timezone FROM businesses WHERE id = $1', [conv.business_id]))!.timezone;
   const today = localDate(ctx.now, tz);
   const flow = (await getFlow(ctx, conv.business_id)).definition;
-  const days = Array.from({ length: flow.booking.days }, (_, i) => addDays(today, i)).map((d) => ({ id: d, title: dateLabel(d, ctx.now, tz) }));
-  return choose(ctx, conv, 'Which day? (or type a date, e.g. "15 Dec")', days, 'book.date', { ...vars, staff_id: staffId, preferred_staff: staffId });
+  const days = Array.from({ length: flow.booking.days }, (_, i) => addDays(today, i)).map((d) => ({ id: d, title: cap(dateLabel(d, ctx.now, tz)) }));
+  return choose(ctx, conv, 'Which day?', days, 'book.date', { ...vars, staff_id: staffId, preferred_staff: staffId });
 }
 
-async function offerSlots(ctx: Ctx, conv: Conversation, vars: any, date: string) {
-  const flow = (await getFlow(ctx, conv.business_id)).definition;
+const BANDS = [{ id: 'morning', title: 'Morning', to: 12 }, { id: 'afternoon', title: 'Afternoon', to: 16 }, { id: 'evening', title: 'Evening', to: 24 }];
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const bandOf = (time: string) => BANDS.find((b) => Number(time.slice(0, 2)) < b.to)!.id;
+
+/**
+ * Free times as taps: up to 3 shown straight away; more are split into Morning / Afternoon / Evening first, then
+ * the times in that part of the day (paged). Nothing free: try next week, waitlist or a call back, all buttons.
+ */
+async function offerSlots(ctx: Ctx, conv: Conversation, vars: any, date: string, opts: { prefix?: string } = {}) {
   let r = await findSlots(ctx, conv.business_id, { item_id: vars.item_id, variant_id: vars.variant_id ?? null, date, staff_id: vars.staff_id ?? null });
   if (!r.slots.length && vars.preferred_staff && vars.staff_id) { vars.staff_id = null; r = await findSlots(ctx, conv.business_id, { item_id: vars.item_id, variant_id: vars.variant_id ?? null, date, staff_id: null }); }
+  const base = { ...vars, options: undefined, page: undefined, slots_by_band: undefined };
   if (!r.slots.length) {
     const wl = (await flags(ctx, conv.business_id))['whatsapp.waitlist'];
-    await setSession(ctx, conv, 'book.date', { ...vars, waitlist_date: date });
-    return say(ctx, conv, { kind: 'buttons', body: `Sorry, no free times in the next week for that. ${wl ? 'Want us to tell you if a slot opens up?' : 'Please type another date.'}`, buttons: wl ? [BTN.waitlist, BTN.human] : [BTN.human, BTN.menu] });
+    const later = addDays(date, 7);
+    await setSession(ctx, conv, 'book.date', { ...base, waitlist_date: date, options: [{ id: later, title: 'Try next week' }], page: 0 });
+    return say(ctx, conv, { kind: 'buttons', body: `${opts.prefix ?? ''}Sorry, no free times in the next week for that.${wl ? ' We can tell you the moment a slot opens up, or call you to find a time.' : ' We can call you to find a time.'}`,
+      buttons: [{ id: 'opt:0', title: 'Try next week' }, ...(wl ? [BTN.waitlist] : []), BTN.callme] });
   }
   const moved = r.moved ? `${dateLabel(date, ctx.now)} is full. ` : '';
-  const shown = r.slots.slice(0, flow.booking.max_slots);
-  return choose(ctx, conv, `${moved}Free times on ${r.label}:`, shown.map((s) => ({ id: s.start_at, title: s.label })), 'book.slot', { ...vars, date: r.date });
+  const all = r.slots.map((x) => ({ id: x.start_at, title: x.label, band: bandOf(x.time) }));
+  const bands = BANDS.filter((b) => all.some((x) => x.band === b.id));
+  if (all.length > 3 && bands.length > 1) {
+    const by = Object.fromEntries(bands.map((b) => [b.id, all.filter((x) => x.band === b.id).map(({ id, title }) => ({ id, title }))]));
+    return choose(ctx, conv, `${opts.prefix ?? ''}${moved}${cap(r.label)}: when suits you?`, bands.map((b) => ({ id: b.id, title: `${b.title} (${by[b.id].length})` })), 'book.band', { ...base, date: r.date, label: r.label, slots_by_band: by });
+  }
+  return choose(ctx, conv, `${opts.prefix ?? ''}${moved}Free times on ${r.label}:`, all.map(({ id, title }) => ({ id, title })), 'book.slot', { ...base, date: r.date });
 }
 
 async function confirmStep(ctx: Ctx, conv: Conversation, vars: any) {
@@ -433,7 +488,7 @@ async function finishBooking(ctx: Ctx, conv: Conversation, vars: any) {
     await setSession(ctx, conv, 'idle', {}, { replaceVars: true });
     if (r.mode === 'propose') await text(ctx, conv, 'Thank you! We\'re confirming your slot and will message you in a few minutes.');
   } catch (e) {
-    if (e instanceof AppError && (e.code === 'conflict' || e.code === 'slot_taken')) return text(ctx, conv, `${e.message} Type "book" to pick another time.`);
+    if (e instanceof AppError && (e.code === 'conflict' || e.code === 'slot_taken')) return offerSlots(ctx, conv, vars, vars.date ?? localDate(new Date(vars.start_at)), { prefix: 'Sorry, that time was just taken. ' });
     if (e instanceof AppError) return text(ctx, conv, e.message);
     throw e;
   }
@@ -501,6 +556,12 @@ async function runNode(ctx: Ctx, conv: Conversation, flow: FlowDefinition, id: s
 }
 
 async function continueSession(ctx: Ctx, conv: Conversation, session: Session, a: InboundContext): Promise<boolean> {
+  // "More ▸" on a paged choice: the next page of the same question
+  if (a.buttonId === 'opt:more' && session.vars?.options?.length) {
+    const opts: Opt[] = session.vars.options;
+    const next = Number(session.vars.page ?? 0) + 1;
+    if (next * 2 < opts.length) { await choose(ctx, conv, session.vars.choose_body ?? 'More options:', opts, session.node!, {}, { page: next }); return true; }
+  }
   const node = session.node!;
   const vars = session.vars ?? {};
   const intent = detectIntent(a.text);
@@ -539,8 +600,9 @@ async function continueSession(ctx: Ctx, conv: Conversation, session: Session, a
       await startBooking(ctx, conv, { for_chosen: true } as any); return true;
     }
     case 'book.category': if (!opt) return false; await chooseService(ctx, conv, opt.id); return true;
-    case 'book.service': {
+    case 'book.quick': case 'book.service': {
       if (!opt) return false;
+      if (opt.id === '__all') { await chooseCategory(ctx, conv); return true; }
       const variants = await q(ctx, 'SELECT id, name, price_paise FROM item_variants WHERE item_id = $1 AND active ORDER BY sort, name', [opt.id]);
       if (variants.length > 1) { await choose(ctx, conv, 'Which one?', variants.map((v) => ({ id: v.id, title: `${v.name} (${rupee(v.price_paise)})` })), 'book.variant', { item_id: opt.id, reschedule_id: vars.reschedule_id ?? null }); return true; }
       await askStaffOrDate(ctx, conv, { item_id: opt.id, variant_id: variants[0]?.id ?? null, reschedule_id: vars.reschedule_id ?? null }); return true;
@@ -552,6 +614,13 @@ async function continueSession(ctx: Ctx, conv: Conversation, session: Session, a
       const date = opt?.id ?? parseWhen(a.text, ctx.now).date;
       if (!date) return false;
       await offerSlots(ctx, conv, vars, date);
+      return true;
+    }
+    case 'book.band': {
+      if (!opt) return false;
+      const slots: Opt[] = vars.slots_by_band?.[opt.id] ?? [];
+      if (!slots.length) { await offerSlots(ctx, conv, vars, vars.date); return true; }
+      await choose(ctx, conv, `${cap(vars.label ?? 'Free times')}, ${opt.title.replace(/ \(\d+\)$/, '').toLowerCase()}:`, slots, 'book.slot', { ...vars, slots_by_band: undefined });
       return true;
     }
     case 'book.slot': {

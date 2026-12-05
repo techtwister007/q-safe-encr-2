@@ -107,7 +107,12 @@ async function defer(ctx: Ctx, id: string, until: Date, code: string, msg: strin
 async function finalFail(ctx: Ctx, m: any, code: string, error: string, status: 'failed' | 'dead' = 'failed') {
   await q(ctx, `UPDATE wa.messages SET status = $2, error_code = $3, error = $4, attempts = attempts + 1 WHERE id = $1`, [m.id, status, code, error]);
   if (m.outbox_id) await updateMessageStatus(ctx, m.outbox_id, 'failed', `${code}: ${error}`.slice(0, 300));
-  if (code === 'not_on_whatsapp') await q(ctx, 'UPDATE wa.conversations SET not_on_whatsapp = true WHERE id = $1', [m.conversation_id]);
+  if (code === 'not_on_whatsapp') {
+    await q(ctx, 'UPDATE wa.conversations SET not_on_whatsapp = true WHERE id = $1', [m.conversation_id]);
+    // a message that mattered (not marketing) could not reach them: reception calls instead
+    const c = m.category !== 'marketing' && !m.campaign_id ? await one(ctx, 'SELECT * FROM wa.conversations WHERE id = $1 AND NOT private', [m.conversation_id]) : null;
+    if (c) await (await import('./calls.ts')).requestCallFor(ctx, c, 'not_on_whatsapp', m.type ? String(m.type).replace(/_/g, ' ') : null);
+  }
   if (status === 'dead') await emit(ctx, m.business_id, 'wa.message_dead', m.id, { code, error });
   return `failed_${code}`;
 }

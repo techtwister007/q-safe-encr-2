@@ -242,6 +242,9 @@ export async function opsQueue(ctx: Ctx, agencyId: string) {
   const ids = bizs.map((b) => b.id as string);
   const name = new Map(bizs.map((b) => [b.id as string, b.name as string]));
   const d1 = new Date(ctx.now.getTime() - 86400000), d2 = new Date(ctx.now.getTime() - 2 * 86400000), d3 = new Date(ctx.now.getTime() - 3 * 86400000);
+  for (const r of await q(ctx, `SELECT business_id, count(*)::int AS n, count(*) FILTER (WHERE priority = 1)::int AS urgent FROM wa.call_tasks
+      WHERE status = 'open' AND due_at < $2 AND business_id = ANY($1) GROUP BY 1`, [ids, new Date(ctx.now.getTime() - 3600_000)]))
+    add({ priority: r.urgent ? 1 : 2, kind: 'calls_overdue', business_id: r.business_id, business: name.get(r.business_id) ?? null, summary: `${r.n} people waiting for a call for over an hour${r.urgent ? ` (${r.urgent} urgent)` : ''}: remind reception`, tools: ['wa_list_calls', 'wa_call_outcome'] });
   for (const r of await q(ctx, `SELECT n.id, n.business_id, n.display_phone, n.provider, count(*)::int AS n, max(m.error) AS error FROM wa.messages m JOIN wa.numbers n ON n.id = m.number_id
       WHERE m.error_code = 'auth' AND m.status IN ('queued','dead') AND m.created_at > $2 AND (n.business_id = ANY($1) OR n.business_id IS NULL) GROUP BY 1,2,3,4`, [ids, d3]))
     add({ priority: 1, kind: 'provider_account', business_id: r.business_id, business: r.business_id ? name.get(r.business_id) ?? null : 'Shared number', summary: `${r.n} messages on ${r.display_phone} held back: the ${r.provider} account or key does not work (${String(r.error ?? '').slice(0, 80)}). Check the key, the plan and that the number is connected, then retry`, tools: ['wa_number_health', 'wa_list_queue', 'wa_retry_message'], ref: r.id });
