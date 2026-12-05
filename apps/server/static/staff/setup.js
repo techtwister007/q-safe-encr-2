@@ -79,7 +79,7 @@ ST.look = async (el, again) => {
   $('#c2', el).onchange = (e) => save({ colors: { ...(readPref().colors || {}), accent: e.target.value }, look: readPref().look || look, match: false });
   if ($('#lm', el)) $('#lm', el).onchange = (e) => save(e.target.checked ? { match: true, look: null, colors: {} } : { match: false });
   $('#lr', el).onclick = () => { writePref({}); applyTheme().then(again); };
-  $('#inst', el).onclick = () => { if (INSTALL) INSTALL.prompt(); else $('#insth', el).textContent = 'Use your browser menu: "Install app" or "Add to Home screen".'; };
+  $('#inst', el).onclick = () => { if (INSTALL) return INSTALL.prompt(); const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const standalone = matchMedia('(display-mode: standalone)').matches; $('#insth', el).textContent = standalone ? 'You are already using the installed app.' : ios ? 'On iPhone or iPad: tap the Share button, then "Add to Home Screen".' : 'Open your browser menu and choose "Install app" or "Add to Home screen".'; };
 };
 
 /* ================= Website, NFC / QR cards ================= */

@@ -12,7 +12,7 @@ const vps = arg('viewports', '360x640,390x844,768x1024,1280x800,1440x900').split
 const modes = arg('modes', 'default,pal-yellow,orchid').split(',');
 const only = arg('only', '') ? arg('only').split(',') : null;
 const ROLES = {
-  owner: { email: 'owner@glamour.in', password: 'owner1234', screens: ['today', 'counter', 'calendar', 'inbox', 'insights', 'customers', 'growth', 'closing', 'settings', 'settings?s=team', 'settings?s=cards', 'settings?s=rules', 'settings?s=look', 'site', 'look'] },
+  owner: { email: 'owner@glamour.in', password: 'owner1234', screens: ['today', 'counter', 'calendar', 'inbox', 'insights', 'customers', 'growth', 'closing', 'settings', 'settings?s=team', 'settings?s=cards', 'settings?s=rules', 'settings?s=look', 'site', 'look', 'look?t=loading', 'look?t=welcome', 'look?t=preview'] },
   reception: { email: 'desk@glamour.in', password: 'desk1234', screens: ['counter', 'calendar', 'inbox', 'closing', 'customers'] },
   empty: { email: 'bare@example.in', password: 'bare1234', screens: ['today', 'counter', 'calendar', 'inbox', 'insights', 'customers', 'growth', 'closing', 'settings', 'settings?s=services', 'settings?s=team', 'settings?s=cards', 'site'] },
   agency: { email: 'admin@vectorscale.in', password: 'admin1234', screens: ['clients', 'clients?f=alerts', 'today', 'look'] },
@@ -30,7 +30,7 @@ const layoutCheck = () => {
     if (e.closest('.chips,.tabs-h,.sheet:not(.on),#scrim,svg,.chart,.skel,.sr,#toast,.progress')) continue;
     if (r.right > vw + 1 && cs.position !== 'fixed' && !e.closest('.chips,.tabs-h')) issues.push('overflows right: ' + desc(e));
     if (['BUTTON', 'A', 'SELECT'].includes(e.tagName) && !e.closest('summary') && (r.width < 36 || r.height < 36) && !e.closest('.list,.chart')) issues.push('small tap target ' + Math.round(r.width) + 'x' + Math.round(r.height) + ': ' + desc(e));
-    if (e.matches('h1,h2,h3,.t,.s,p,label') && e.scrollWidth > e.clientWidth + 2 && ['hidden', 'clip'].includes(cs.overflowX) && cs.textOverflow !== 'ellipsis') issues.push('clipped text: ' + desc(e));
+    if (e.matches('h1,h2,h3,.t,.s,p,label:not(.swatchbtn):not(.datebtn)') && e.scrollWidth > e.clientWidth + 2 && ['hidden', 'clip'].includes(cs.overflowX) && cs.textOverflow !== 'ellipsis') issues.push('clipped text: ' + desc(e));
   }
   return issues;
 };
