@@ -103,7 +103,7 @@ The tests cover:
 Each salon's customers get an installable app and a website in one of the registered templates (today: **Blush** and **Orchid**). The
 agency chooses the template and changes its colours per salon in the Control Centre ("Customer app" tab), uploads a
 Lottie loading animation, and publishes. Customers log in with a code sent on WhatsApp, pick a stylist and a live
-time slot, and pay at the salon. See `docs/UI_TEMPLATES_SPEC.md` and `docs/ADDING_A_TEMPLATE.md`.
+time slot, and pay at the salon. See `docs/UI_BUILD_STATUS.md` (what is built, what is left), `docs/DESIGN_GUIDE.md`, `docs/UI_TEMPLATES_SPEC.md` and `docs/ADDING_A_TEMPLATE.md`.
 
 Message types sent through the outbox include `login_otp` (customer login code, transactional). Assets (Poppins
 fonts, Lucide icons, the Lottie player) are self-hosted under `apps/server/static`; regenerate with `npm run assets`.

@@ -85,3 +85,5 @@ The runner fails on horizontal scroll, clipped text, overlapping interactive ele
 hidden under the fixed bars, console errors, failed requests and serious or critical axe issues. Then look at the
 screenshots yourself (`test-results/visual/...`) and fix what the checks cannot see. Save a contact sheet of the key
 screens under `docs/screenshots/<key>/`.
+
+The shared design rules (tokens, components, palette engine, checklist) are in `docs/DESIGN_GUIDE.md`. Current status and open items: `docs/UI_BUILD_STATUS.md`.

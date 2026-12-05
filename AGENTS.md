@@ -30,6 +30,7 @@ VectorScale runs local businesses (salons first) for its clients: billing, custo
 - Writes accept `Idempotency-Key`; repeats replay the first response.
 
 ## For coding agents working on this repository
+- UI work (customer templates Blush and Orchid, staff app): read `docs/UI_BUILD_STATUS.md` first, then `docs/DESIGN_GUIDE.md` and `docs/ADDING_A_TEMPLATE.md`. Use design tokens only; check screens with `npm run visual` and `npm run visual:staff`.
 - Business logic lives in `packages/core`; every new API route goes through `route()` in `apps/server/src/routes.ts` so it appears in OpenAPI and (with `mcp`) as an MCP tool.
 - All data access runs inside `withTx(actor, …)`; tenant isolation is enforced by Postgres RLS, so never use the owner pool for request handling.
 - Use `ctx.now`, not `new Date()`, so tests can time-travel.
