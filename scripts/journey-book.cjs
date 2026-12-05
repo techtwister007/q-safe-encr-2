@@ -1,21 +1,39 @@
 /* Builds the journey book page from <dir>/manifest.json: one HTML file that references the screenshots by relative path.
  *   node scripts/journey-book.cjs <screenshots dir> <out.html> */
 const fs = require('node:fs');
+const sharp = require('sharp');
 const path = require('node:path');
-const dir = process.argv[2], out = process.argv[3];
+const dir = process.argv[2], outDir = process.argv[3]; const out = path.join(outDir, 'index.html');
+fs.mkdirSync(path.join(outDir, 'strip'), { recursive: true });
 const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const SIZE_LABEL = { phone: 'Phone 390', tablet: 'Tablet 768', tabletL: 'Tablet landscape 1024', desktop: 'Desktop 1440' };
 let total = 0; const nav = [];
-const chapters = manifest.filter((c) => c.steps.length).map((c, ci) => {
+const ORDER = ['phone', 'tablet', 'tabletL', 'desktop'];
+async function strips() {
+  for (const c of manifest) for (const s of c.steps) {
+    const parts = []; let x = 0;
+    for (const k of ORDER) { const f = s.shots[k]; if (!f) continue; const b = await sharp(path.join(dir, f)).toBuffer(); const m = await sharp(b).metadata(); parts.push({ k, b, x, w: m.width, h: m.height }); x += m.width + 8; }
+    const W = x - 8, H = Math.max(...parts.map((p) => p.h));
+    await sharp({ create: { width: W, height: H, channels: 3, background: '#e9dede' } }).composite(parts.map((p) => ({ input: p.b, left: p.x, top: 0 }))).webp({ quality: 74 }).toFile(path.join(outDir, 'strip', s.id + '.webp'));
+    s.strip = { W, H, parts: parts.map(({ k, x, w, h }) => ({ k, x, w, h })) };
+  }
+}
+
+function render() {
+  return manifest.filter((c) => c.steps.length).map((c) => {
   nav.push(`<a href="#${c.id}">${esc(c.title.replace(/^\d+[ab]?\.\s*/, ''))}</a>`);
   const steps = c.steps.map((s) => {
     total++;
-    const shots = Object.entries(s.shots).map(([k, f]) => `<figure data-size="${k}"><figcaption>${SIZE_LABEL[k]}</figcaption><img loading="lazy" decoding="async" src="img/${f}" alt="${esc(s.title)} on ${SIZE_LABEL[k]}"></figure>`).join('');
+    const shots = s.strip.parts.map((p) => `<figure data-size="${p.k}" style="--ar:${p.w}/${p.h}"><figcaption>${SIZE_LABEL[p.k]}</figcaption><button class="crop" data-src="strip/${s.id}.webp" aria-label="Enlarge ${esc(s.title)} on ${SIZE_LABEL[p.k]}"><img loading="lazy" decoding="async" src="strip/${s.id}.webp" alt="${esc(s.title)} on ${SIZE_LABEL[p.k]}" style="left:${(-p.x / p.w * 100).toFixed(4)}%;width:${(s.strip.W / p.w * 100).toFixed(4)}%;top:0"></button></figure>`).join('');
     return `<article class="step" id="s${s.id}"><header><span class="no">${Number(s.id)}</span><div><h3>${esc(s.title)}</h3><span class="who">${esc(s.who)}</span></div></header><p>${esc(s.caption)}</p><div class="shots">${shots}</div></article>`;
   }).join('');
   return `<section class="chapter" id="${c.id}"><header class="ch"><span class="chn">${esc((c.title.match(/^(\d+[ab]?)\./) || ['', 'A'])[1])}</span><div><h2>${esc(c.title.replace(/^\d+[ab]?\.\s*/, ''))}</h2><p class="who">${esc(c.who)}</p><p>${esc(c.intro)}</p></div></header>${steps}</section>`;
-}).join('');
+  }).join('');
+}
+(async () => {
+await strips();
+const chapters = render();
 const html = `<title>Salon Journey Book</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -52,7 +70,8 @@ h1{font:700 clamp(28px,5vw,44px)/1.1 var(--head);margin:28px 0 8px;text-wrap:bal
 .shots{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
 figure{margin:0;min-width:0}
 figcaption{font-size:12px;color:var(--muted);margin-bottom:6px;font-weight:600}
-figure img{display:block;max-width:100%;height:auto;border-radius:10px;border:1px solid var(--line);background:var(--shot);cursor:zoom-in}
+figure .crop{display:block;position:relative;width:100%;aspect-ratio:var(--ar);overflow:hidden;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--shot);cursor:zoom-in}
+figure .crop img{position:absolute;max-width:none;height:auto;display:block}
 figure[data-size=phone]{flex:0 0 min(100%,390px)}
 figure[data-size=tablet]{flex:0 1 min(100%,520px)}
 figure[data-size=tabletL]{flex:0 1 min(100%,560px)}
@@ -61,7 +80,7 @@ body[data-view=phone] figure:not([data-size=phone]),body[data-view=tablet] figur
 body[data-view=tablet] figure[data-size=tablet],body[data-view=tablet] figure[data-size=tabletL]{flex:0 1 min(100%,640px)}
 body[data-view=desktop] figure[data-size=desktop]{flex:1 1 100%}
 .lb{position:fixed;inset:0;z-index:50;background:rgb(10 6 8/.88);display:grid;place-items:center;padding:16px;overflow:auto}
-.lb img{max-width:min(100%,1500px);max-height:none;border-radius:8px;cursor:zoom-out}
+.lb .crop.big{border-radius:8px;border:0}
 .lb button{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:12px;font:600 14px var(--sans);min-height:40px;padding:0 16px;border-radius:99px;border:0;background:var(--card);color:var(--fg);cursor:pointer}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media (max-width:560px){.step{padding:12px}.chn{min-width:0}}
@@ -77,9 +96,9 @@ ${chapters}
   var b=document.body;b.setAttribute('data-view','all');
   var btns=[].slice.call(document.querySelectorAll('.seg button'));
   btns.forEach(function(x){x.addEventListener('click',function(){b.setAttribute('data-view',x.getAttribute('data-v'));btns.forEach(function(y){y.setAttribute('aria-pressed',y===x?'true':'false')});});});
-  document.addEventListener('click',function(e){var i=e.target.closest&&e.target.closest('figure img');if(!i)return;
+  document.addEventListener('click',function(e){var bt=e.target.closest&&e.target.closest('.crop');if(!bt)return;var fg=bt.parentNode;var i=bt.querySelector('img');
     var lb=document.createElement('div');lb.className='lb';lb.setAttribute('role','dialog');lb.setAttribute('aria-label','Enlarged screenshot');
-    var im=document.createElement('img');im.src=i.src;im.alt=i.alt;var c=document.createElement('button');c.textContent='Close';
+    var im=document.createElement('div');im.className='crop big';im.style.cssText=bt.style.cssText+';--ar:'+fg.style.getPropertyValue('--ar')+';width:min(100%,1500px);cursor:zoom-out;position:relative;overflow:hidden;aspect-ratio:'+fg.style.getPropertyValue('--ar');var ci=i.cloneNode(true);ci.style.cursor='zoom-out';im.appendChild(ci);var c=document.createElement('button');c.textContent='Close';
     lb.appendChild(im);lb.appendChild(c);document.body.appendChild(lb);
     var close=function(){lb.remove();document.removeEventListener('keydown',k)};var k=function(ev){if(ev.key==='Escape')close()};
     lb.addEventListener('click',close);document.addEventListener('keydown',k);c.focus();});
@@ -88,3 +107,4 @@ ${chapters}
 `;
 fs.writeFileSync(out, html);
 console.log('book', total, 'steps ->', out);
+})();

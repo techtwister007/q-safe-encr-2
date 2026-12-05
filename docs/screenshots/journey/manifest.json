@@ -1,0 +1,1299 @@
+[
+ {
+  "id": "01-setup",
+  "title": "1. Set up the salon",
+  "who": "Agency and owner",
+  "intro": "VectorScale (agency) onboards the salon, then the owner makes it theirs: services, team, rules, look of the customer app.",
+  "steps": [
+   {
+    "id": "001",
+    "title": "Agency sees every client",
+    "caption": "The agency lands on All clients: sales, health score and alerts for each salon. Salons that need attention are flagged.",
+    "who": "Agency",
+    "shots": {
+     "phone": "01-setup/001-phone.webp",
+     "tablet": "01-setup/001-tablet.webp",
+     "desktop": "01-setup/001-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "002",
+    "title": "Filter to the salons that need attention",
+    "caption": "One tap on \"Need attention\" shows only salons with stuck messages, missing closings or complaints.",
+    "who": "Agency",
+    "shots": {
+     "phone": "01-setup/002-phone.webp",
+     "tablet": "01-setup/002-tablet.webp",
+     "desktop": "01-setup/002-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "003",
+    "title": "Change many salons at once",
+    "caption": "Tick salons and choose what to change. Nothing is saved until you preview and apply.",
+    "who": "Agency",
+    "shots": {
+     "phone": "01-setup/003-phone.webp",
+     "tablet": "01-setup/003-tablet.webp",
+     "desktop": "01-setup/003-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "004",
+    "title": "Day one: a brand-new salon",
+    "caption": "A new owner sees what is missing and where to go next. Nothing is blank without a hint.",
+    "who": "New owner",
+    "shots": {
+     "phone": "01-setup/004-phone.webp",
+     "tablet": "01-setup/004-tablet.webp",
+     "desktop": "01-setup/004-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "005",
+    "title": "Settings: \"Getting your salon ready\"",
+    "caption": "A progress card lists the setup steps. Services, team and cards are one tap away.",
+    "who": "New owner",
+    "shots": {
+     "phone": "01-setup/005-phone.webp",
+     "tablet": "01-setup/005-tablet.webp",
+     "desktop": "01-setup/005-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "006",
+    "title": "The counter before the first customer",
+    "caption": "Even with no customers the counter is clear: find, add, book, close.",
+    "who": "New owner",
+    "shots": {
+     "phone": "01-setup/006-phone.webp",
+     "tablet": "01-setup/006-tablet.webp",
+     "desktop": "01-setup/006-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "007",
+    "title": "Owner adds services and prices",
+    "caption": "Services are grouped. Tap one to edit its price, time and options; \"Change all prices\" previews before applying.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/007-phone.webp",
+     "tablet": "01-setup/007-tablet.webp",
+     "desktop": "01-setup/007-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "008",
+    "title": "Add a service",
+    "caption": "Name, group, price, time and options such as Short / Medium / Long.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/008-phone.webp",
+     "tablet": "01-setup/008-tablet.webp",
+     "desktop": "01-setup/008-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "009",
+    "title": "Add the team",
+    "caption": "Stylists with commission (visible only to the owner).",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/009-phone.webp",
+     "tablet": "01-setup/009-tablet.webp",
+     "desktop": "01-setup/009-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "010",
+    "title": "Cards you sell",
+    "caption": "Prepaid cards, packages and memberships.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/010-phone.webp",
+     "tablet": "01-setup/010-tablet.webp",
+     "desktop": "01-setup/010-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "011",
+    "title": "House rules in plain words",
+    "caption": "Switches and numbers for billing, loyalty, booking and messages. No codes to remember.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/011-phone.webp",
+     "tablet": "01-setup/011-tablet.webp",
+     "desktop": "01-setup/011-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "012",
+    "title": "Choose the look of the customer app",
+    "caption": "Blush (soft pink) or Orchid (violet). Customers see this look in their app and website.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/012-phone.webp",
+     "tablet": "01-setup/012-tablet.webp",
+     "desktop": "01-setup/012-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "013",
+    "title": "Make the colours yours",
+    "caption": "Every colour can be changed and is checked for readability. The preview updates as you edit.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/013-phone.webp",
+     "tablet": "01-setup/013-tablet.webp",
+     "desktop": "01-setup/013-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "014",
+    "title": "Set the loading screen",
+    "caption": "Upload an animated logo (Lottie) or a logo image, or leave the salon name.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/014-phone.webp",
+     "tablet": "01-setup/014-tablet.webp",
+     "desktop": "01-setup/014-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "015",
+    "title": "Write the welcome screen",
+    "caption": "Headline, highlighted word, a line below, and a cover photo.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/015-phone.webp",
+     "tablet": "01-setup/015-tablet.webp",
+     "desktop": "01-setup/015-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "016",
+    "title": "Website and NFC / QR cards",
+    "caption": "Turn sections on or off, publish, and create cards for the counter and mirror.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/016-phone.webp",
+     "tablet": "01-setup/016-tablet.webp",
+     "desktop": "01-setup/016-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "017",
+    "title": "This screen, your way",
+    "caption": "Each person can pick Blush or Orchid and a main colour for the staff app on their own device, and install it.",
+    "who": "Agency and owner",
+    "shots": {
+     "phone": "01-setup/017-phone.webp",
+     "tablet": "01-setup/017-tablet.webp",
+     "desktop": "01-setup/017-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "2a-discover-blush",
+  "title": "2. The customer finds the salon (Blush)",
+  "who": "Customer",
+  "intro": "A customer taps the NFC card or scans the QR code, or opens the link. No app store, no sign-up wall.",
+  "steps": [
+   {
+    "id": "018",
+    "title": "Tap or scan",
+    "caption": "The tap page: one thumb, a few big buttons. Review, book, card, call, directions.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/018-phone.webp",
+     "tablet": "2a-discover-blush/018-tablet.webp",
+     "desktop": "2a-discover-blush/018-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "019",
+    "title": "Loading screen",
+    "caption": "The salon's own loading screen (logo or animation) appears for a moment.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/019-phone.webp",
+     "tablet": "2a-discover-blush/019-tablet.webp",
+     "desktop": "2a-discover-blush/019-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "020",
+    "title": "Welcome",
+    "caption": "Headline and cover photo set by the owner. One button to book.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/020-phone.webp",
+     "tablet": "2a-discover-blush/020-tablet.webp",
+     "desktop": "2a-discover-blush/020-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "021",
+    "title": "Home",
+    "caption": "Popular services, special offers and top stylists.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/021-phone.webp",
+     "tablet": "2a-discover-blush/021-tablet.webp",
+     "desktop": "2a-discover-blush/021-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "022",
+    "title": "Services",
+    "caption": "Search, filter by group, add several services to one booking.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/022-phone.webp",
+     "tablet": "2a-discover-blush/022-tablet.webp",
+     "desktop": "2a-discover-blush/022-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "023",
+    "title": "A service",
+    "caption": "Duration, options such as Short / Medium / Long, add-ons, and the stylists who do it.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/023-phone.webp",
+     "tablet": "2a-discover-blush/023-tablet.webp",
+     "desktop": "2a-discover-blush/023-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "024",
+    "title": "Offers",
+    "caption": "Current offers and memberships.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/024-phone.webp",
+     "tablet": "2a-discover-blush/024-tablet.webp",
+     "desktop": "2a-discover-blush/024-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "025",
+    "title": "About, hours and map",
+    "caption": "Opening hours, address and a map. The open day is highlighted.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/025-phone.webp",
+     "tablet": "2a-discover-blush/025-tablet.webp",
+     "desktop": "2a-discover-blush/025-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "026",
+    "title": "Reviews",
+    "caption": "What customers say, with Google rating.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2a-discover-blush/026-phone.webp",
+     "tablet": "2a-discover-blush/026-tablet.webp",
+     "desktop": "2a-discover-blush/026-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "2b-book-blush",
+  "title": "2b. The customer books (Blush)",
+  "who": "Customer",
+  "intro": "Login with a code sent on WhatsApp, pick one or more services, a stylist and a live time slot. Payment is at the salon.",
+  "steps": [
+   {
+    "id": "027",
+    "title": "Log in with a WhatsApp code",
+    "caption": "Just the mobile number. A 6-digit code arrives on WhatsApp.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/027-phone.webp",
+     "tablet": "2b-book-blush/027-tablet.webp",
+     "desktop": "2b-book-blush/027-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "028",
+    "title": "Enter the code",
+    "caption": "The code is typed once. (This demo shows the code on screen; in production it comes on WhatsApp.)",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/028-phone.webp",
+     "tablet": "2b-book-blush/028-tablet.webp",
+     "desktop": "2b-book-blush/028-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "029",
+    "title": "First time: your name",
+    "caption": "New customers add a name (and optionally a birthday) once. Offers are only sent with their consent.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/029-phone.webp",
+     "tablet": "2b-book-blush/029-tablet.webp",
+     "desktop": "2b-book-blush/029-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "030",
+    "title": "Pick more than one service",
+    "caption": "Add as many services as you like; the cart bar shows the total and time.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/030-phone.webp",
+     "tablet": "2b-book-blush/030-tablet.webp",
+     "desktop": "2b-book-blush/030-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "031",
+    "title": "Choose a stylist and a day",
+    "caption": "Experts with ratings, a calendar and live time slots, all on one screen.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/031-phone.webp",
+     "tablet": "2b-book-blush/031-tablet.webp",
+     "desktop": "2b-book-blush/031-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "032",
+    "title": "Pick a time",
+    "caption": "Only free times for this stylist and these services are shown.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/032-phone.webp",
+     "tablet": "2b-book-blush/032-tablet.webp",
+     "desktop": "2b-book-blush/032-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "033",
+    "title": "Check the summary",
+    "caption": "Services, stylist, time, total and \"Pay at salon\". An offer code can be added.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/033-phone.webp",
+     "tablet": "2b-book-blush/033-tablet.webp",
+     "desktop": "2b-book-blush/033-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "034",
+    "title": "Booking confirmed",
+    "caption": "A ticket with the booking number, the time, the salon, and Add to calendar.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/034-phone.webp",
+     "tablet": "2b-book-blush/034-tablet.webp",
+     "desktop": "2b-book-blush/034-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "035",
+    "title": "My appointments",
+    "caption": "Upcoming and past. Reschedule or cancel until the cut-off time.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/035-phone.webp",
+     "tablet": "2b-book-blush/035-tablet.webp",
+     "desktop": "2b-book-blush/035-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "036",
+    "title": "My profile",
+    "caption": "Details, points and cards.",
+    "who": "Customer",
+    "shots": {
+     "phone": "2b-book-blush/036-phone.webp",
+     "tablet": "2b-book-blush/036-tablet.webp",
+     "desktop": "2b-book-blush/036-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "3a-discover-orchid",
+  "title": "3. The customer finds the salon (Orchid)",
+  "who": "Customer",
+  "intro": "A customer taps the NFC card or scans the QR code, or opens the link. No app store, no sign-up wall.",
+  "steps": [
+   {
+    "id": "037",
+    "title": "Tap or scan",
+    "caption": "The tap page: one thumb, a few big buttons. Review, book, card, call, directions.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/037-phone.webp",
+     "tablet": "3a-discover-orchid/037-tablet.webp",
+     "desktop": "3a-discover-orchid/037-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "038",
+    "title": "Loading screen",
+    "caption": "The salon's own loading screen (logo or animation) appears for a moment.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/038-phone.webp",
+     "tablet": "3a-discover-orchid/038-tablet.webp",
+     "desktop": "3a-discover-orchid/038-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "039",
+    "title": "Welcome",
+    "caption": "Headline and cover photo set by the owner. One button to book.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/039-phone.webp",
+     "tablet": "3a-discover-orchid/039-tablet.webp",
+     "desktop": "3a-discover-orchid/039-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "040",
+    "title": "Home",
+    "caption": "Popular services, special offers and top stylists.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/040-phone.webp",
+     "tablet": "3a-discover-orchid/040-tablet.webp",
+     "desktop": "3a-discover-orchid/040-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "041",
+    "title": "Services",
+    "caption": "Search, filter by group, add several services to one booking.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/041-phone.webp",
+     "tablet": "3a-discover-orchid/041-tablet.webp",
+     "desktop": "3a-discover-orchid/041-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "042",
+    "title": "A service",
+    "caption": "Duration, options such as Short / Medium / Long, add-ons, and the stylists who do it.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/042-phone.webp",
+     "tablet": "3a-discover-orchid/042-tablet.webp",
+     "desktop": "3a-discover-orchid/042-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "043",
+    "title": "Offers",
+    "caption": "Current offers and memberships.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/043-phone.webp",
+     "tablet": "3a-discover-orchid/043-tablet.webp",
+     "desktop": "3a-discover-orchid/043-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "044",
+    "title": "About, hours and map",
+    "caption": "Opening hours, address and a map. The open day is highlighted.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/044-phone.webp",
+     "tablet": "3a-discover-orchid/044-tablet.webp",
+     "desktop": "3a-discover-orchid/044-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "045",
+    "title": "Reviews",
+    "caption": "What customers say, with Google rating.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3a-discover-orchid/045-phone.webp",
+     "tablet": "3a-discover-orchid/045-tablet.webp",
+     "desktop": "3a-discover-orchid/045-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "3b-book-orchid",
+  "title": "3b. The customer books (Orchid)",
+  "who": "Customer",
+  "intro": "Login with a code sent on WhatsApp, pick one or more services, a stylist and a live time slot. Payment is at the salon.",
+  "steps": [
+   {
+    "id": "046",
+    "title": "Log in with a WhatsApp code",
+    "caption": "Just the mobile number. A 6-digit code arrives on WhatsApp.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/046-phone.webp",
+     "tablet": "3b-book-orchid/046-tablet.webp",
+     "desktop": "3b-book-orchid/046-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "047",
+    "title": "Enter the code",
+    "caption": "The code is typed once. (This demo shows the code on screen; in production it comes on WhatsApp.)",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/047-phone.webp",
+     "tablet": "3b-book-orchid/047-tablet.webp",
+     "desktop": "3b-book-orchid/047-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "048",
+    "title": "First time: your name",
+    "caption": "New customers add a name (and optionally a birthday) once. Offers are only sent with their consent.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/048-phone.webp",
+     "tablet": "3b-book-orchid/048-tablet.webp",
+     "desktop": "3b-book-orchid/048-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "049",
+    "title": "Pick more than one service",
+    "caption": "Add as many services as you like; the cart bar shows the total and time.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/049-phone.webp",
+     "tablet": "3b-book-orchid/049-tablet.webp",
+     "desktop": "3b-book-orchid/049-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "050",
+    "title": "Choose a stylist and a day",
+    "caption": "Experts with ratings, a calendar and live time slots, all on one screen.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/050-phone.webp",
+     "tablet": "3b-book-orchid/050-tablet.webp",
+     "desktop": "3b-book-orchid/050-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "051",
+    "title": "Pick a time",
+    "caption": "Only free times for this stylist and these services are shown.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/051-phone.webp",
+     "tablet": "3b-book-orchid/051-tablet.webp",
+     "desktop": "3b-book-orchid/051-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "052",
+    "title": "Check the summary",
+    "caption": "Services, stylist, time, total and \"Pay at salon\". An offer code can be added.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/052-phone.webp",
+     "tablet": "3b-book-orchid/052-tablet.webp",
+     "desktop": "3b-book-orchid/052-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "053",
+    "title": "Booking confirmed",
+    "caption": "A ticket with the booking number, the time, the salon, and Add to calendar.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/053-phone.webp",
+     "tablet": "3b-book-orchid/053-tablet.webp",
+     "desktop": "3b-book-orchid/053-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "054",
+    "title": "My appointments",
+    "caption": "Upcoming and past. Reschedule or cancel until the cut-off time.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/054-phone.webp",
+     "tablet": "3b-book-orchid/054-tablet.webp",
+     "desktop": "3b-book-orchid/054-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "055",
+    "title": "My profile",
+    "caption": "Details, points and cards.",
+    "who": "Customer",
+    "shots": {
+     "phone": "3b-book-orchid/055-phone.webp",
+     "tablet": "3b-book-orchid/055-tablet.webp",
+     "desktop": "3b-book-orchid/055-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "04-frontdesk",
+  "title": "4. The front desk gets the booking",
+  "who": "Receptionist",
+  "intro": "Online bookings land in the calendar and the inbox. Requests that need a time wait for one tap.",
+  "steps": [
+   {
+    "id": "056",
+    "title": "Inbox: what needs doing",
+    "caption": "Requests, enquiries, unconfirmed tomorrow, complaints and dues in one list.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "04-frontdesk/056-phone.webp",
+     "tablet": "04-frontdesk/056-tablet.webp",
+     "desktop": "04-frontdesk/056-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "057",
+    "title": "Calendar: the day at a glance",
+    "caption": "Filter by stylist. Each appointment shows time, customer and services.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "04-frontdesk/057-phone.webp",
+     "tablet": "04-frontdesk/057-tablet.webp",
+     "tabletL": "04-frontdesk/057-tabletL.webp",
+     "desktop": "04-frontdesk/057-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "058",
+    "title": "Confirm a booking request",
+    "caption": "A customer asked for \"Tuesday morning\". Free times nearby are suggested; one tap confirms and tells them on WhatsApp.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "04-frontdesk/058-phone.webp",
+     "tablet": "04-frontdesk/058-tablet.webp",
+     "desktop": "04-frontdesk/058-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "059",
+    "title": "Counter at the start of the day",
+    "caption": "Search a customer, start a bill, or add someone new. Nobody is waiting yet.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "04-frontdesk/059-phone.webp",
+     "tablet": "04-frontdesk/059-tablet.webp",
+     "tabletL": "04-frontdesk/059-tabletL.webp",
+     "desktop": "04-frontdesk/059-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "05-billing",
+  "title": "5. The customer arrives and is billed",
+  "who": "Receptionist",
+  "intro": "The customer walks in. Mark arrived, build the bill, take payment. A big discount waits for the owner.",
+  "steps": [
+   {
+    "id": "060",
+    "title": "Today at the salon",
+    "caption": "The booking shows under \"Today at the salon\". Tap Arrived when the customer walks in.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/060-phone.webp",
+     "tablet": "05-billing/060-tablet.webp",
+     "tabletL": "05-billing/060-tabletL.webp",
+     "desktop": "05-billing/060-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "061",
+    "title": "The customer sheet",
+    "caption": "Visits, spend, prepaid balance, points, upcoming and history. Start a bill, book, or send a link.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/061-phone.webp",
+     "tablet": "05-billing/061-tablet.webp",
+     "desktop": "05-billing/061-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "062",
+    "title": "Mark arrived, then Bill",
+    "caption": "One tap each. The services booked online are already on the bill.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/062-phone.webp",
+     "tablet": "05-billing/062-tablet.webp",
+     "desktop": "05-billing/062-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "063",
+    "title": "The bill, prefilled from the booking",
+    "caption": "Services from the booking are already on the bill. Services priced \"from\" ask for the final price before the total shows.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/063-phone.webp",
+     "tablet": "05-billing/063-tablet.webp",
+     "desktop": "05-billing/063-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "064",
+    "title": "Enter the final price for \"from\" services",
+    "caption": "Colour and bridal work are priced \"from\". The receptionist types what was actually charged; the total updates at once.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/064-phone.webp",
+     "tablet": "05-billing/064-tablet.webp",
+     "desktop": "05-billing/064-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "065",
+    "title": "Add another service",
+    "caption": "Tap any service to add it. Options (Short / Medium / Long) ask for one choice.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/065-phone.webp",
+     "tablet": "05-billing/065-tablet.webp",
+     "desktop": "05-billing/065-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "066",
+    "title": "A discount that needs the owner",
+    "caption": "Discounts above the limit are allowed but wait for owner approval. The reason is recorded.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/066-phone.webp",
+     "tablet": "05-billing/066-tablet.webp",
+     "desktop": "05-billing/066-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "067",
+    "title": "How is the customer paying?",
+    "caption": "Cash, UPI, card, prepaid, or pay later. Split between modes when needed.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/067-phone.webp",
+     "tablet": "05-billing/067-tablet.webp",
+     "desktop": "05-billing/067-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "068",
+    "title": "Split payment",
+    "caption": "Part cash, part UPI. The app shows what is still to pay.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/068-phone.webp",
+     "tablet": "05-billing/068-tablet.webp",
+     "desktop": "05-billing/068-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "069",
+    "title": "Bill saved",
+    "caption": "Bill number, total, and a note that the discount is with the owner. New bill or Done.",
+    "who": "Receptionist",
+    "shots": {
+     "phone": "05-billing/069-phone.webp",
+     "tablet": "05-billing/069-tablet.webp",
+     "desktop": "05-billing/069-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "06-owner",
+  "title": "6. The owner approves and watches the day",
+  "who": "Owner",
+  "intro": "Anything risky waits for the owner. Today shows sales against a usual day and who earned what.",
+  "steps": [
+   {
+    "id": "070",
+    "title": "Today: something is waiting",
+    "caption": "A discount needs a decision. Approve or reject; staff are told either way.",
+    "who": "Owner",
+    "shots": {
+     "phone": "06-owner/070-phone.webp",
+     "tablet": "06-owner/070-tablet.webp",
+     "tabletL": "06-owner/070-tabletL.webp",
+     "desktop": "06-owner/070-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "071",
+    "title": "Approve it",
+    "caption": "One tap. The bill moves from \"waiting for owner\" to done.",
+    "who": "Owner",
+    "shots": {
+     "phone": "06-owner/071-phone.webp",
+     "tablet": "06-owner/071-tablet.webp",
+     "desktop": "06-owner/071-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "072",
+    "title": "Today after the approval",
+    "caption": "Sales, collected, bills, stylists and end-of-day status.",
+    "who": "Owner",
+    "shots": {
+     "phone": "06-owner/072-phone.webp",
+     "tablet": "06-owner/072-tablet.webp",
+     "desktop": "06-owner/072-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "07-after",
+  "title": "7. After the visit",
+  "who": "Customer",
+  "intro": "The customer gets the bill on WhatsApp, sees points and their card, and can leave feedback or book again.",
+  "steps": [
+   {
+    "id": "073",
+    "title": "Digital bill",
+    "caption": "Itemised, with stylist, total and payment. Opens from WhatsApp.",
+    "who": "Customer",
+    "shots": {
+     "phone": "07-after/073-phone.webp",
+     "tablet": "07-after/073-tablet.webp",
+     "desktop": "07-after/073-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "074",
+    "title": "My card and points",
+    "caption": "Loyalty points, prepaid balance and package sessions in one place.",
+    "who": "Customer",
+    "shots": {
+     "phone": "07-after/074-phone.webp",
+     "tablet": "07-after/074-tablet.webp",
+     "desktop": "07-after/074-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "075",
+    "title": "How was your visit?",
+    "caption": "A 1–5 rating. Happy customers are sent to Google; unhappy ones tell the salon privately.",
+    "who": "Customer",
+    "shots": {
+     "phone": "07-after/075-phone.webp",
+     "tablet": "07-after/075-tablet.webp",
+     "desktop": "07-after/075-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "076",
+    "title": "Visit history",
+    "caption": "Past appointments and bills, and a Book again button.",
+    "who": "Customer",
+    "shots": {
+     "phone": "07-after/076-phone.webp",
+     "tablet": "07-after/076-tablet.webp",
+     "desktop": "07-after/076-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "077",
+    "title": "Profile with points",
+    "caption": "Points earned from the visit are already there.",
+    "who": "Customer",
+    "shots": {
+     "phone": "07-after/077-phone.webp",
+     "tablet": "07-after/077-tablet.webp",
+     "desktop": "07-after/077-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "08-followup",
+  "title": "8. Follow-ups and growth",
+  "who": "Receptionist and owner",
+  "intro": "Problems are caught the same day; campaigns bring customers back. Both are simple, and campaigns need the owner's OK.",
+  "steps": [
+   {
+    "id": "078",
+    "title": "A complaint shows up in the inbox",
+    "caption": "Complaints are listed with the customer and what happened.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "08-followup/078-phone.webp",
+     "tablet": "08-followup/078-tablet.webp",
+     "desktop": "08-followup/078-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "079",
+    "title": "Resolve it",
+    "caption": "Say what was done. It is recorded against the customer.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "08-followup/079-phone.webp",
+     "tablet": "08-followup/079-tablet.webp",
+     "desktop": "08-followup/079-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "080",
+    "title": "Growth: what VectorScale did for you",
+    "caption": "Customers who came back after a reminder, messages, card taps, enquiries and Google rating.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "08-followup/080-phone.webp",
+     "tablet": "08-followup/080-tablet.webp",
+     "desktop": "08-followup/080-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "081",
+    "title": "Build a campaign",
+    "caption": "Choose who, write a short message, see how many can receive it.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "08-followup/081-phone.webp",
+     "tablet": "08-followup/081-tablet.webp",
+     "desktop": "08-followup/081-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "082",
+    "title": "Campaign queued",
+    "caption": "Messages go out on WhatsApp, respecting consent, quiet hours and daily limits.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "08-followup/082-phone.webp",
+     "tablet": "08-followup/082-tablet.webp",
+     "desktop": "08-followup/082-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "09-close",
+  "title": "9. Close the day",
+  "who": "Receptionist and owner",
+  "intro": "At night the receptionist counts the cash. A difference needs a short note; the owner gets a summary.",
+  "steps": [
+   {
+    "id": "083",
+    "title": "Close the day",
+    "caption": "Expected cash, UPI and card from today's bills. Anything still pending is flagged.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "09-close/083-phone.webp",
+     "tablet": "09-close/083-tablet.webp",
+     "desktop": "09-close/083-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "084",
+    "title": "Count the cash",
+    "caption": "Type the amount; the difference appears at once and asks for a note.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "09-close/084-phone.webp",
+     "tablet": "09-close/084-tablet.webp",
+     "desktop": "09-close/084-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "085",
+    "title": "Day closed",
+    "caption": "The day is locked. Only the owner can reopen it (with a reason).",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "09-close/085-phone.webp",
+     "tablet": "09-close/085-tablet.webp",
+     "desktop": "09-close/085-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "086",
+    "title": "Owner sees it closed",
+    "caption": "The end-of-day line shows whether the cash matched.",
+    "who": "Receptionist and owner",
+    "shots": {
+     "phone": "09-close/086-phone.webp",
+     "tablet": "09-close/086-tablet.webp",
+     "desktop": "09-close/086-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "10-reports",
+  "title": "10. Reports and the whole network",
+  "who": "Owner and agency",
+  "intro": "The owner reads the numbers and sends a monthly report; the agency watches all clients and can roll back changes.",
+  "steps": [
+   {
+    "id": "087",
+    "title": "Insights",
+    "caption": "Sales by day, what earns the most, stylists, money on cards and discounts.",
+    "who": "Owner and agency",
+    "shots": {
+     "phone": "10-reports/087-phone.webp",
+     "tablet": "10-reports/087-tablet.webp",
+     "tabletL": "10-reports/087-tabletL.webp",
+     "desktop": "10-reports/087-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "088",
+    "title": "Customers",
+    "caption": "How many are active, members and lapsed. Search and add.",
+    "who": "Owner and agency",
+    "shots": {
+     "phone": "10-reports/088-phone.webp",
+     "tablet": "10-reports/088-tablet.webp",
+     "desktop": "10-reports/088-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "089",
+    "title": "A customer in detail",
+    "caption": "History, balances and quick actions.",
+    "who": "Owner and agency",
+    "shots": {
+     "phone": "10-reports/089-phone.webp",
+     "tablet": "10-reports/089-tablet.webp",
+     "desktop": "10-reports/089-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "090",
+    "title": "Monthly report",
+    "caption": "Create last month's report, read it, send it to the owner with a note.",
+    "who": "Owner and agency",
+    "shots": {
+     "phone": "10-reports/090-phone.webp",
+     "tablet": "10-reports/090-tablet.webp",
+     "desktop": "10-reports/090-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "091",
+    "title": "Agency previews a change for many salons",
+    "caption": "See how many salons would change before applying anything.",
+    "who": "Agency",
+    "shots": {
+     "phone": "10-reports/091-phone.webp",
+     "tablet": "10-reports/091-tablet.webp",
+     "desktop": "10-reports/091-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "092",
+    "title": "Network health",
+    "caption": "Every client with health score, alerts and recent bulk changes (roll back with one tap).",
+    "who": "Agency",
+    "shots": {
+     "phone": "10-reports/092-phone.webp",
+     "tablet": "10-reports/092-tablet.webp",
+     "desktop": "10-reports/092-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ },
+ {
+  "id": "11-appendix",
+  "title": "Appendix: empty, closed and edge states",
+  "who": "Everyone",
+  "intro": "What people see when there is nothing yet, when the salon is closed, or when something goes wrong.",
+  "steps": [
+   {
+    "id": "093",
+    "title": "No customers yet",
+    "caption": "Empty screens say what to do next.",
+    "who": "Everyone",
+    "shots": {
+     "phone": "11-appendix/093-phone.webp",
+     "tablet": "11-appendix/093-tablet.webp",
+     "desktop": "11-appendix/093-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "094",
+    "title": "Empty calendar",
+    "caption": "A button to book the first appointment.",
+    "who": "Everyone",
+    "shots": {
+     "phone": "11-appendix/094-phone.webp",
+     "tablet": "11-appendix/094-tablet.webp",
+     "desktop": "11-appendix/094-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "095",
+    "title": "All caught up",
+    "caption": "Inbox with nothing to do.",
+    "who": "Everyone",
+    "shots": {
+     "phone": "11-appendix/095-phone.webp",
+     "tablet": "11-appendix/095-tablet.webp",
+     "desktop": "11-appendix/095-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "096",
+    "title": "Customer picks a closed day",
+    "caption": "Closed days and holidays are greyed out and explained.",
+    "who": "Customer",
+    "shots": {
+     "phone": "11-appendix/096-phone.webp",
+     "tablet": "11-appendix/096-tablet.webp",
+     "desktop": "11-appendix/096-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "097",
+    "title": "Appointments need a login",
+    "caption": "Logged-out customers are asked to log in; their place in the flow is remembered.",
+    "who": "Customer",
+    "shots": {
+     "phone": "11-appendix/097-phone.webp",
+     "tablet": "11-appendix/097-tablet.webp",
+     "desktop": "11-appendix/097-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "098",
+    "title": "No search results",
+    "caption": "A friendly message and a way back.",
+    "who": "Customer",
+    "shots": {
+     "phone": "11-appendix/098-phone.webp",
+     "tablet": "11-appendix/098-tablet.webp",
+     "desktop": "11-appendix/098-desktop.webp"
+    },
+    "same": false
+   },
+   {
+    "id": "099",
+    "title": "Offline",
+    "caption": "The staff app says clearly when the internet is down.",
+    "who": "Everyone",
+    "shots": {
+     "phone": "11-appendix/099-phone.webp",
+     "tablet": "11-appendix/099-tablet.webp",
+     "desktop": "11-appendix/099-desktop.webp"
+    },
+    "same": false
+   }
+  ]
+ }
+]
