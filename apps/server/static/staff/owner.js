@@ -6,7 +6,7 @@ const greet = () => { const hr = new Date(Date.now() + IST).getUTCHours(); retur
 /* ---------- approvals (shared by Today and agency) ---------- */
 function approvalCards(list, after) {
   if (!list.length) return '';
-  return banner('warn', '<b>' + list.length + ' thing' + (list.length > 1 ? 's' : '') + ' waiting for you.</b> Staff cannot continue until you decide.')
+  return banner('warn', '<b>' + list.length + ' thing' + (list.length > 1 ? 's' : '') + ' waiting for you.</b> Approve or reject each one. Staff are told your decision.')
     + '<div class="stack">' + list.map((a) => card('<div class="row" style="margin:0"><span class="iconbox">' + ic('clipboard-check') + '</span><div class="grow"><div class="t" style="font-weight:600">' + h(a.summary) + '</div><div class="small muted">Asked by ' + h(a.requested_by?.name || 'staff') + (a.created_at ? ' · ' + h(fmtDT(a.created_at)) : '') + '</div></div></div>'
       + (a.can_decide ? '<div class="bar end"><button class="soft sm" data-no="' + a.id + '">Reject</button><button class="sm" data-ok="' + a.id + '">' + ic('check', 'sm') + 'Approve</button></div>' : '<p class="small muted">Only the owner can decide.</p>'), 'flat')).join('') + '</div>';
 }

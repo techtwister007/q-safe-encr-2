@@ -165,7 +165,7 @@ const days = (k) => new Date(Date.now() + 5.5 * 3600e3 + k * 86400e3).toISOStrin
   /* ================= 7. After the visit ================= */
   chap('07-after', '7. After the visit', 'Customer', 'The customer gets the bill on WhatsApp, sees points and their card, and can leave feedback or book again.');
   const bills = await api(owner, 'GET', `/api/v1/businesses/${bid}/bills?limit=1`); const first = Array.isArray(bills.json) ? bills.json[0] : (bills.json?.items || bills.json?.bills || [])[0];
-  const links = (await api(owner, 'GET', `/api/v1/businesses/${bid}/bills/${first.id}`)).json?.links || {};
+  const links = JSON.parse(execSync(`npx tsx scripts/journey-links.ts ${bid} ${first.id} ${custId}`, { encoding: 'utf8' }).trim().split('\n').pop());
   const strip = (u) => (u ? new URL(u).pathname : '/offline');
   const gp = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage();
   await step(gp, 'bill', 'Digital bill', 'Itemised, with stylist, total and payment. Opens from WhatsApp.', async (p) => { await p.goto(BASE + strip(links.bill_url)); }, { who: 'Customer' });
